@@ -13,6 +13,10 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /parseCompactDateDigits\(digits\)/);
         assert.match(html, /data-date-picker-for="appointmentDateInput"/);
         assert.match(html, /data-single-date-input="appointmentDateInput"/);
+        assert.match(html, /const ensureSingleDateCalendar =/);
+        assert.match(html, /pickerButton\.addEventListener\('click', \(\) => openSingleDateCalendar\(valueInputId, pickerButton\)\)/);
+        assert.match(html, /setAttribute\('aria-label', 'Close calendar'\)/);
+        assert.match(html, /valueInput\.dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\);\s+closeSingleDateCalendar\(true\)/);
         assert.match(html, /const initializeSingleDateInputs =/);
         assert.match(html, /initializeSingleDateInputs\(\);/);
         assert.match(html, /id="planItemStartDateInputText"[^>]*placeholder="MM\/DD\/YYYY"/);

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.16</title>
+    <title>SmartEMR v4.0.17</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -784,6 +784,92 @@
         }
         .date-picker-button:hover {
             background: var(--item-active-bg);
+        }
+        .single-date-calendar {
+            position: fixed;
+            z-index: 10030;
+            width: min(296px, calc(100vw - 16px));
+            box-sizing: border-box;
+            padding: 10px;
+            border: 1px solid var(--panel-border);
+            border-radius: 10px;
+            background: var(--modal-bg);
+            color: var(--modal-text);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+        }
+        .single-date-calendar-header {
+            display: grid;
+            grid-template-columns: 32px minmax(0, 1fr) 32px 28px;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 8px;
+        }
+        .single-date-calendar-title {
+            overflow: hidden;
+            text-align: center;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-weight: 700;
+        }
+        .single-date-calendar-nav,
+        .single-date-calendar-close,
+        .single-date-calendar-day {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            background: transparent;
+            color: inherit;
+            cursor: pointer;
+        }
+        .single-date-calendar-nav {
+            width: 32px;
+            height: 30px;
+            font-size: 1.1rem;
+        }
+        .single-date-calendar-close {
+            width: 28px;
+            height: 28px;
+            border-color: var(--panel-border);
+            font-size: 1.2rem;
+            line-height: 1;
+        }
+        .single-date-calendar-nav:hover,
+        .single-date-calendar-close:hover,
+        .single-date-calendar-day:hover {
+            background: var(--item-active-bg);
+        }
+        .single-date-calendar-weekdays,
+        .single-date-calendar-days {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 2px;
+        }
+        .single-date-calendar-weekdays {
+            margin-bottom: 3px;
+            color: var(--text-color-secondary);
+            text-align: center;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+        .single-date-calendar-weekdays span {
+            padding: 4px 0;
+        }
+        .single-date-calendar-day,
+        .single-date-calendar-empty {
+            width: 100%;
+            height: 32px;
+            font-size: 0.84rem;
+        }
+        .single-date-calendar-day.is-today {
+            border-color: var(--textarea-focus-border);
+        }
+        .single-date-calendar-day.is-selected {
+            background: var(--button-primary-bg, #3498db);
+            color: var(--button-primary-text, #ffffff);
+            font-weight: 700;
         }
         .date-picker-button:disabled,
         .single-date-text-input:disabled {
@@ -3079,7 +3165,7 @@
             border: 1px solid var(--panel-border);
             border-radius: 8px;
             background: var(--input-bg);
-            cursor: grab;
+            cursor: default;
         }
 
         .soap-config-section-row.dragging {
@@ -3093,17 +3179,35 @@
         }
 
         .soap-config-drag-handle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 28px;
+            min-height: 32px;
+            padding: 0 4px;
+            border: 0;
+            border-radius: 5px;
+            background: transparent;
             color: var(--text-color-secondary);
             font-size: 1.1rem;
             letter-spacing: -2px;
+            line-height: 1;
             user-select: none;
             -webkit-user-select: none;
             touch-action: none;
+            -webkit-touch-callout: none;
             cursor: grab;
         }
 
         .soap-config-drag-handle:active {
             cursor: grabbing;
+        }
+
+        .soap-config-drag-handle:hover,
+        .soap-config-drag-handle:focus-visible {
+            color: var(--text-color-primary);
+            background: var(--item-active-bg);
+            outline: none;
         }
 
         .soap-config-section-row.is-disabled {
@@ -5630,7 +5734,6 @@
             let persistentInstructions = '';
             let activeNotesTab = 'clientDetails';
             let activeSoapPlatformId = null;
-            let draggedSoapPlatformSectionKey = null;
             let soapPlatformPointerDragState = null;
 
             const updateNotesTabUI = () => {
@@ -6209,6 +6312,176 @@
             };
             const getSingleDateControl = (valueInputId) => Array.from(document.querySelectorAll('.single-date-control'))
                 .find(control => control.dataset.singleDateInput === valueInputId) || null;
+            let singleDateCalendarState = null;
+            const positionSingleDateCalendar = () => {
+                const state = singleDateCalendarState;
+                if (!state?.root || state.root.classList.contains('hidden') || !state.anchor?.isConnected) return;
+                const anchorBounds = state.anchor.getBoundingClientRect();
+                const margin = 8;
+                const calendarWidth = state.root.getBoundingClientRect().width;
+                const calendarHeight = state.root.getBoundingClientRect().height;
+                const left = Math.max(margin, Math.min(
+                    anchorBounds.right - calendarWidth,
+                    window.innerWidth - calendarWidth - margin
+                ));
+                let top = anchorBounds.bottom + 6;
+                if (top + calendarHeight > window.innerHeight - margin && anchorBounds.top - calendarHeight - 6 >= margin) {
+                    top = anchorBounds.top - calendarHeight - 6;
+                }
+                top = Math.max(margin, Math.min(top, window.innerHeight - calendarHeight - margin));
+                state.root.style.left = `${left}px`;
+                state.root.style.top = `${top}px`;
+            };
+            const closeSingleDateCalendar = (restoreFocus = false) => {
+                const state = singleDateCalendarState;
+                if (!state?.root || state.root.classList.contains('hidden')) return;
+                const anchor = state.anchor;
+                state.root.classList.add('hidden');
+                state.valueInputId = '';
+                state.anchor = null;
+                if (restoreFocus && anchor?.isConnected) anchor.focus();
+            };
+            const renderSingleDateCalendar = () => {
+                const state = singleDateCalendarState;
+                if (!state?.root) return;
+                const monthDate = new Date(state.year, state.month, 1);
+                state.title.textContent = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+                state.days.replaceChildren();
+
+                const selectedValue = document.getElementById(state.valueInputId)?.value || '';
+                const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+                const firstWeekday = new Date(state.year, state.month, 1).getDay();
+                const todayValue = getLocalDateInputValue();
+                for (let index = 0; index < firstWeekday; index += 1) {
+                    const emptyCell = document.createElement('span');
+                    emptyCell.className = 'single-date-calendar-empty';
+                    emptyCell.setAttribute('aria-hidden', 'true');
+                    state.days.appendChild(emptyCell);
+                }
+                for (let day = 1; day <= daysInMonth; day += 1) {
+                    const dateValue = `${state.year}-${String(state.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    const dayButton = document.createElement('button');
+                    dayButton.type = 'button';
+                    dayButton.className = 'single-date-calendar-day';
+                    dayButton.textContent = String(day);
+                    dayButton.dataset.calendarDate = dateValue;
+                    dayButton.setAttribute('aria-label', formatLocalDateAsUsDate(dateValue));
+                    dayButton.setAttribute('aria-pressed', String(dateValue === selectedValue));
+                    dayButton.tabIndex = dateValue === (selectedValue || state.focusDateValue) ? 0 : -1;
+                    dayButton.classList.toggle('is-selected', dateValue === selectedValue);
+                    dayButton.classList.toggle('is-today', dateValue === todayValue);
+                    state.days.appendChild(dayButton);
+                }
+            };
+            const ensureSingleDateCalendar = () => {
+                if (singleDateCalendarState) return singleDateCalendarState;
+                const root = document.createElement('div');
+                root.className = 'single-date-calendar hidden';
+                root.setAttribute('role', 'dialog');
+                root.setAttribute('aria-label', 'Choose a date');
+
+                const header = document.createElement('div');
+                header.className = 'single-date-calendar-header';
+                const previousButton = document.createElement('button');
+                previousButton.type = 'button';
+                previousButton.className = 'single-date-calendar-nav';
+                previousButton.dataset.calendarAction = 'previous';
+                previousButton.setAttribute('aria-label', 'Previous month');
+                previousButton.textContent = '‹';
+                const title = document.createElement('strong');
+                title.className = 'single-date-calendar-title';
+                title.setAttribute('aria-live', 'polite');
+                const nextButton = document.createElement('button');
+                nextButton.type = 'button';
+                nextButton.className = 'single-date-calendar-nav';
+                nextButton.dataset.calendarAction = 'next';
+                nextButton.setAttribute('aria-label', 'Next month');
+                nextButton.textContent = '›';
+                const closeButton = document.createElement('button');
+                closeButton.type = 'button';
+                closeButton.className = 'single-date-calendar-close';
+                closeButton.dataset.calendarAction = 'close';
+                closeButton.setAttribute('aria-label', 'Close calendar');
+                closeButton.title = 'Close calendar';
+                closeButton.textContent = '×';
+                header.append(previousButton, title, nextButton, closeButton);
+
+                const weekdays = document.createElement('div');
+                weekdays.className = 'single-date-calendar-weekdays';
+                ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(day => {
+                    const dayLabel = document.createElement('span');
+                    dayLabel.textContent = day;
+                    weekdays.appendChild(dayLabel);
+                });
+                const days = document.createElement('div');
+                days.className = 'single-date-calendar-days';
+                root.append(header, weekdays, days);
+                document.body.appendChild(root);
+
+                singleDateCalendarState = {
+                    root,
+                    title,
+                    days,
+                    valueInputId: '',
+                    anchor: null,
+                    year: new Date().getFullYear(),
+                    month: new Date().getMonth(),
+                    focusDateValue: ''
+                };
+                root.addEventListener('click', event => {
+                    const actionButton = event.target.closest?.('[data-calendar-action]');
+                    if (actionButton) {
+                        if (actionButton.dataset.calendarAction === 'close') {
+                            closeSingleDateCalendar(true);
+                            return;
+                        }
+                        const monthDelta = actionButton.dataset.calendarAction === 'previous' ? -1 : 1;
+                        const nextMonth = new Date(singleDateCalendarState.year, singleDateCalendarState.month + monthDelta, 1);
+                        singleDateCalendarState.year = nextMonth.getFullYear();
+                        singleDateCalendarState.month = nextMonth.getMonth();
+                        singleDateCalendarState.focusDateValue = '';
+                        renderSingleDateCalendar();
+                        positionSingleDateCalendar();
+                        return;
+                    }
+
+                    const dayButton = event.target.closest?.('[data-calendar-date]');
+                    if (!dayButton) return;
+                    const valueInput = document.getElementById(singleDateCalendarState.valueInputId);
+                    if (!valueInput || valueInput.disabled) {
+                        closeSingleDateCalendar();
+                        return;
+                    }
+                    valueInput.value = dayButton.dataset.calendarDate;
+                    valueInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    valueInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    closeSingleDateCalendar(true);
+                });
+                root.addEventListener('keydown', event => {
+                    if (event.key !== 'Escape') return;
+                    event.preventDefault();
+                    closeSingleDateCalendar(true);
+                });
+                window.addEventListener('resize', positionSingleDateCalendar);
+                document.addEventListener('scroll', positionSingleDateCalendar, true);
+                return singleDateCalendarState;
+            };
+            const openSingleDateCalendar = (valueInputId, anchor) => {
+                const valueInput = document.getElementById(valueInputId);
+                if (!valueInput || valueInput.disabled) return;
+                const state = ensureSingleDateCalendar();
+                const currentValue = isValidDateInputValue(valueInput.value) ? valueInput.value : getLocalDateInputValue();
+                const parts = parseLocalDateInput(currentValue);
+                state.valueInputId = valueInputId;
+                state.anchor = anchor;
+                state.year = parts.year;
+                state.month = parts.month - 1;
+                state.focusDateValue = valueInput.value || currentValue;
+                state.root.classList.remove('hidden');
+                renderSingleDateCalendar();
+                positionSingleDateCalendar();
+                state.root.querySelector(`[data-calendar-date="${state.focusDateValue}"]`)?.focus({ preventScroll: true });
+            };
             const syncSingleDateInput = (valueInputId, value = null) => {
                 const control = getSingleDateControl(valueInputId);
                 const valueInput = document.getElementById(valueInputId);
@@ -6277,15 +6550,7 @@
                         valueInput.addEventListener('change', () => syncSingleDateInput(valueInputId));
                     }
                     if (pickerButton && valueInput) {
-                        pickerButton.addEventListener('click', () => {
-                            if (valueInput.disabled) return;
-                            try {
-                                if (typeof valueInput.showPicker === 'function') valueInput.showPicker();
-                                else valueInput.click();
-                            } catch (error) {
-                                valueInput.click();
-                            }
-                        });
+                        pickerButton.addEventListener('click', () => openSingleDateCalendar(valueInputId, pickerButton));
                     }
                     syncSingleDateInput(valueInputId);
                 });
@@ -14462,13 +14727,15 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
             const getActiveSoapPlatform = () => getSoapPlatformById(activeSoapPlatformId);
 
-            const reorderSoapPlatformSections = (platform, draggedKey, targetKey) => {
+            const reorderSoapPlatformSections = (platform, draggedKey, targetKey, insertAfter = false) => {
                 if (!platform || !draggedKey || !targetKey || draggedKey === targetKey) return false;
                 const fromIndex = platform.sections.findIndex(item => item.key === draggedKey);
                 const toIndex = platform.sections.findIndex(item => item.key === targetKey);
                 if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return false;
                 const [movedSection] = platform.sections.splice(fromIndex, 1);
-                platform.sections.splice(platform.sections.findIndex(item => item.key === targetKey), 0, movedSection);
+                const targetIndex = platform.sections.findIndex(item => item.key === targetKey);
+                if (targetIndex < 0) return false;
+                platform.sections.splice(targetIndex + (insertAfter ? 1 : 0), 0, movedSection);
                 markDirty();
                 renderSoapPlatformConfiguration();
                 renderSoap();
@@ -14523,13 +14790,16 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                     const row = document.createElement('div');
                     row.className = `soap-config-section-row${section.enabled ? '' : ' is-disabled'}`;
-                    row.draggable = true;
+                    row.draggable = false;
                     row.dataset.sectionKey = section.key;
 
-                    const dragHandle = document.createElement('span');
+                    const dragHandle = document.createElement('button');
+                    dragHandle.type = 'button';
                     dragHandle.className = 'soap-config-drag-handle';
                     dragHandle.textContent = '⋮⋮';
-                    dragHandle.setAttribute('aria-hidden', 'true');
+                    dragHandle.setAttribute('aria-label', `Reorder ${definition.label}`);
+                    dragHandle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+                    dragHandle.title = `Drag to reorder ${definition.label}; use the up and down arrow keys to move it`;
 
                     const checkbox = document.createElement('input');
                     checkbox.type = 'checkbox';
@@ -14553,38 +14823,10 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     textWrap.append(label, description);
 
                     row.append(dragHandle, checkbox, textWrap);
-                    row.addEventListener('dragstart', event => {
-                        draggedSoapPlatformSectionKey = section.key;
-                        row.classList.add('dragging');
-                        if (event.dataTransfer) {
-                            event.dataTransfer.effectAllowed = 'move';
-                            event.dataTransfer.setData('text/plain', section.key);
-                        }
-                    });
-                    row.addEventListener('dragend', () => {
-                        draggedSoapPlatformSectionKey = null;
-                        row.classList.remove('dragging');
-                        soapPlatformSectionsList.querySelectorAll('.drop-target').forEach(target => target.classList.remove('drop-target'));
-                    });
-                    row.addEventListener('dragover', event => {
+                    dragHandle.addEventListener('pointerdown', event => {
+                        if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0) || soapPlatformPointerDragState) return;
                         event.preventDefault();
-                        if (draggedSoapPlatformSectionKey && draggedSoapPlatformSectionKey !== section.key) {
-                            row.classList.add('drop-target');
-                        }
-                    });
-                    row.addEventListener('dragleave', event => {
-                        if (!row.contains(event.relatedTarget)) row.classList.remove('drop-target');
-                    });
-                    row.addEventListener('drop', event => {
-                        event.preventDefault();
-                        const draggedKey = draggedSoapPlatformSectionKey || event.dataTransfer?.getData('text/plain');
-                        if (!draggedKey || draggedKey === section.key) return;
-                        reorderSoapPlatformSections(activePlatform, draggedKey, section.key);
-                    });
-                    row.addEventListener('pointerdown', event => {
-                        if (!event.isPrimary || event.button !== 0 || event.target.closest?.('input, button')) return;
-                        event.preventDefault();
-                        soapPlatformPointerDragState = {
+                        const dragState = {
                             platformId: activePlatform.id,
                             draggedKey: section.key,
                             pointerId: event.pointerId,
@@ -14592,39 +14834,85 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                             startX: event.clientX,
                             startY: event.clientY,
                             active: false,
-                            targetKey: null
+                            targetKey: null,
+                            insertAfter: false,
+                            moveListener: null,
+                            upListener: null,
+                            cancelListener: null
                         };
-                        row.setPointerCapture?.(event.pointerId);
+                        const clearDragListeners = () => {
+                            document.removeEventListener('pointermove', dragState.moveListener, true);
+                            document.removeEventListener('pointerup', dragState.upListener, true);
+                            document.removeEventListener('pointercancel', dragState.cancelListener, true);
+                            try {
+                                if (dragHandle.hasPointerCapture?.(event.pointerId)) dragHandle.releasePointerCapture(event.pointerId);
+                            } catch (_) {}
+                        };
+                        const clearDropTargets = () => {
+                            soapPlatformSectionsList.querySelectorAll('.drop-target').forEach(target => target.classList.remove('drop-target'));
+                        };
+                        dragState.moveListener = moveEvent => {
+                            if (moveEvent.pointerId !== dragState.pointerId) return;
+                            const distance = Math.hypot(moveEvent.clientX - dragState.startX, moveEvent.clientY - dragState.startY);
+                            if (!dragState.active && distance < 4) return;
+                            moveEvent.preventDefault();
+                            dragState.active = true;
+                            row.classList.add('dragging');
+                            clearDropTargets();
+                            const targetRow = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest?.('.soap-config-section-row');
+                            if (targetRow && soapPlatformSectionsList.contains(targetRow) && targetRow.dataset.sectionKey !== dragState.draggedKey) {
+                                dragState.targetKey = targetRow.dataset.sectionKey;
+                                const targetBounds = targetRow.getBoundingClientRect();
+                                dragState.insertAfter = moveEvent.clientY >= targetBounds.top + (targetBounds.height / 2);
+                                targetRow.classList.add('drop-target');
+                            } else {
+                                dragState.targetKey = null;
+                                dragState.insertAfter = false;
+                            }
+                        };
+                        dragState.upListener = upEvent => {
+                            if (upEvent.pointerId !== dragState.pointerId) return;
+                            clearDragListeners();
+                            soapPlatformPointerDragState = null;
+                            row.classList.remove('dragging');
+                            clearDropTargets();
+                            if (!dragState.active || !dragState.targetKey) return;
+                            reorderSoapPlatformSections(
+                                getSoapPlatformById(dragState.platformId),
+                                dragState.draggedKey,
+                                dragState.targetKey,
+                                dragState.insertAfter
+                            );
+                        };
+                        dragState.cancelListener = cancelEvent => {
+                            if (cancelEvent.pointerId !== dragState.pointerId) return;
+                            clearDragListeners();
+                            soapPlatformPointerDragState = null;
+                            row.classList.remove('dragging');
+                            clearDropTargets();
+                        };
+                        soapPlatformPointerDragState = dragState;
+                        document.addEventListener('pointermove', dragState.moveListener, true);
+                        document.addEventListener('pointerup', dragState.upListener, true);
+                        document.addEventListener('pointercancel', dragState.cancelListener, true);
+                        try {
+                            dragHandle.setPointerCapture(event.pointerId);
+                        } catch (_) {}
                     });
-                    row.addEventListener('pointermove', event => {
-                        const dragState = soapPlatformPointerDragState;
-                        if (!dragState || dragState.pointerId !== event.pointerId || dragState.row !== row) return;
-                        const distance = Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY);
-                        if (!dragState.active && distance < 4) return;
-                        dragState.active = true;
-                        row.classList.add('dragging');
-                        soapPlatformSectionsList.querySelectorAll('.drop-target').forEach(target => target.classList.remove('drop-target'));
-                        const targetRow = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('.soap-config-section-row');
-                        if (targetRow && soapPlatformSectionsList.contains(targetRow) && targetRow.dataset.sectionKey !== dragState.draggedKey) {
-                            dragState.targetKey = targetRow.dataset.sectionKey;
-                            targetRow.classList.add('drop-target');
-                        } else {
-                            dragState.targetKey = null;
+                    dragHandle.addEventListener('keydown', event => {
+                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                        const currentIndex = activePlatform.sections.findIndex(item => item.key === section.key);
+                        const targetIndex = event.key === 'ArrowUp' ? currentIndex - 1 : currentIndex + 1;
+                        const targetSection = activePlatform.sections[targetIndex];
+                        if (!targetSection) return;
+                        event.preventDefault();
+                        const moved = reorderSoapPlatformSections(activePlatform, section.key, targetSection.key, event.key === 'ArrowDown');
+                        if (moved) {
+                            Array.from(soapPlatformSectionsList.querySelectorAll('.soap-config-section-row'))
+                                .find(item => item.dataset.sectionKey === section.key)
+                                ?.querySelector('.soap-config-drag-handle')?.focus();
                         }
                     });
-                    const finishPointerDrag = event => {
-                        const dragState = soapPlatformPointerDragState;
-                        if (!dragState || dragState.pointerId !== event.pointerId || dragState.row !== row) return;
-                        row.releasePointerCapture?.(event.pointerId);
-                        soapPlatformPointerDragState = null;
-                        row.classList.remove('dragging');
-                        soapPlatformSectionsList.querySelectorAll('.drop-target').forEach(target => target.classList.remove('drop-target'));
-                        if (!dragState.active || !dragState.targetKey) return;
-                        const platform = getSoapPlatformById(dragState.platformId);
-                        reorderSoapPlatformSections(platform, dragState.draggedKey, dragState.targetKey);
-                    };
-                    row.addEventListener('pointerup', finishPointerDrag);
-                    row.addEventListener('pointercancel', finishPointerDrag);
                     soapPlatformSectionsList.appendChild(row);
                 });
 

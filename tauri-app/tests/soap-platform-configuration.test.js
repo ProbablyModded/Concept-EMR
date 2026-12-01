@@ -61,9 +61,8 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /client\.soapPlatformId = getSoapPlatformById\(clientSoapPlatformSelect\.value\)\?\.id \|\| ''/);
         assert.match(html, /getSessionTypeForAppointment\(client, appointment\)/);
         assert.match(html, /client\.sessionTypeAssigned = normalizedSessionType === 'couple' \|\| normalizedSessionType === 'family'/);
-        assert.match(html, /row\.draggable = true/);
-        assert.match(html, /row\.addEventListener\('dragstart'/);
-        assert.match(html, /row\.addEventListener\('drop'/);
+        assert.match(html, /row\.draggable = false/);
+        assert.doesNotMatch(html, /row\.addEventListener\('drag(?:start|end|over|leave)|row\.addEventListener\('drop'/);
         assert.match(html, /const getSoapPlatformSectionKeys =/);
         assert.match(html, /const getSoapPlatformSectionKeysForAppointment =/);
         assert.match(html, /const SOAP_PLATFORM_LEGACY_DEFAULT_ORDER =/);
@@ -71,9 +70,12 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /appointment\.soapPlatformSnapshot/);
         assert.match(html, /captureSoapPlatformSnapshot\(appointment, client\)/);
         assert.match(html, /const reorderSoapPlatformSections =/);
-        assert.match(html, /row\.addEventListener\('pointerdown'/);
-        assert.match(html, /row\.addEventListener\('pointermove'/);
-        assert.match(html, /row\.addEventListener\('pointerup'/);
+        assert.match(html, /dragHandle\.addEventListener\('pointerdown'/);
+        assert.match(html, /document\.addEventListener\('pointermove', dragState\.moveListener, true\)/);
+        assert.match(html, /document\.addEventListener\('pointerup', dragState\.upListener, true\)/);
+        assert.match(html, /dragHandle\.addEventListener\('keydown'/);
+        assert.match(html, /aria-keyshortcuts', 'ArrowUp ArrowDown'/);
+        assert.match(html, /insertAfter = false/);
         assert.match(html, /soapContentEl\.replaceChildren\(/);
         assert.match(html, /configuredSoapSections\.map\(sectionKey => soapSectionsByKey\.get\(sectionKey\)/);
     });
