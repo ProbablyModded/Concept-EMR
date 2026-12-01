@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds compact date entry for appointments and treatment-plan goals and objectives. Client Information now stores the default session type and SOAP platform, with an optional per-session type override in Instructions. SOAP generation applies that session type to participant names, pronouns, family roles, and couples-only intervention rules. Diagnosis substantiation fields now use the full card width.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} fixes SOAP EHR Configuration section reordering and improves appointment and treatment-plan date selection. SOAP sections can be reordered by dragging their handles or using the arrow keys. Date calendars close when a date is selected and include a close button.
 
             Existing client defaults, appointments, notes, and treatment-plan dates are retained.
           releaseDraft: true
