@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.17</title>
+    <title>SmartEMR v4.0.18</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -8222,6 +8222,24 @@
                 return hasStoredSoapContent && snapshotHasLegacySection;
             };
 
+            const SOAP_AI_REVIEW_FIELD_KEYS = [
+                'symptoms',
+                'functionalImpact',
+                'rulaInterventions',
+                'response',
+                'progressTowardGoals'
+            ];
+            const ensureSoapSupportFieldReviewState = (appointment) => {
+                if (!appointment) return {};
+                if (!appointment.soap) appointment.soap = { s: '', o: '', a: '', p: '' };
+                if (!appointment.soap.supportFieldReviewState
+                    || typeof appointment.soap.supportFieldReviewState !== 'object'
+                    || Array.isArray(appointment.soap.supportFieldReviewState)) {
+                    appointment.soap.supportFieldReviewState = {};
+                }
+                return appointment.soap.supportFieldReviewState;
+            };
+
             const updateSoapFieldValue = (appointment, fieldKey, nextValue) => {
                 if (!appointment) return false;
                 if (!appointment.soap) appointment.soap = { s: '', o: '', a: '', p: '' };
@@ -8238,6 +8256,12 @@
                     delete appointment.soap.medicalNecessity;
                     delete appointment.soap.presentingProblem;
                     delete appointment.soap.sessionFocus;
+                    delete appointment.soap.interventionsAndPurpose;
+                    SOAP_AI_REVIEW_FIELD_KEYS.forEach(key => {
+                        delete appointment.soap[key];
+                        delete appointment.soap[key + '_suggestion'];
+                    });
+                    appointment.soap.supportFieldReviewState = {};
                     appointment.soap.objectiveInterventionMatches = [];
                     appointment.soap.interventions = '';
                     actionState.organizedRevision = null;
@@ -8322,7 +8346,12 @@
                 'presentingProblem',
                 'sessionFocus',
                 'diagnosticSupport',
-                'medicalNecessity'
+                'medicalNecessity',
+                'symptoms',
+                'functionalImpact',
+                'rulaInterventions',
+                'response',
+                'progressTowardGoals'
             ];
 
             const setSoapPostObjectiveProcessingState = (isLoading) => {
@@ -8375,7 +8404,12 @@
                     document.getElementById('refreshSessionFocusBtn'),
                     document.getElementById('refreshDiagnosticSupportBtn'),
                     document.getElementById('refreshMedicalNecessityBtn'),
-                    document.getElementById('refreshInterventionsAndPurposeBtn')
+                    document.getElementById('refreshInterventionsAndPurposeBtn'),
+                    document.getElementById('refreshSymptomsBtn'),
+                    document.getElementById('refreshFunctionalImpactBtn'),
+                    document.getElementById('refreshRulaInterventionsBtn'),
+                    document.getElementById('refreshResponseBtn'),
+                    document.getElementById('refreshProgressTowardGoalsBtn')
                 ].filter(Boolean);
                 supportButtons.forEach(button => {
                     button.disabled = !canGenerateFromObjective;
@@ -8387,6 +8421,16 @@
                         ? 'Refresh Diagnostic Support'
                         : button.id === 'refreshInterventionsAndPurposeBtn'
                         ? 'Refresh Interventions and Purpose'
+                        : button.id === 'refreshSymptomsBtn'
+                        ? 'Refresh Symptoms'
+                        : button.id === 'refreshFunctionalImpactBtn'
+                        ? 'Refresh Functional Impact'
+                        : button.id === 'refreshRulaInterventionsBtn'
+                        ? 'Refresh RULA Interventions'
+                        : button.id === 'refreshResponseBtn'
+                        ? 'Refresh Response'
+                        : button.id === 'refreshProgressTowardGoalsBtn'
+                        ? 'Refresh Progress Toward Goals'
                         : 'Refresh Medical Necessity';
                     button.title = canGenerateFromObjective ? label : (hasPendingReview ? 'Approve the Objective review first' : 'Enter Objective content first');
                     button.setAttribute('aria-label', button.title);
@@ -10088,6 +10132,228 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     ?? ''
             );
 
+            const SOAP_SYMPTOM_OPTIONS = [
+                'Anosognosia',
+                'Anxiety attacks',
+                'Appetite-decreased',
+                'Appetite-increased',
+                'Compulsive behaviors',
+                'Compulsive thoughts',
+                'Death thoughts (Thoughts of harm to self or others)',
+                'Delusional thinking',
+                'Emotional numbness',
+                'Engage in high-risk behaviors',
+                'Engaging in non-suicidal self-injurious behaviors',
+                'Excessive energy',
+                'Excessive Guilt',
+                'Excessive sleep',
+                'Mood changes, including uncontrollable "highs" or feelings of euphoria',
+                'Feeling down, depressed, or hopeless',
+                'Feeling hopeless',
+                'Feeling nervous, anxious, or on edge',
+                'Feeling tired or having little energy',
+                'Feelings of abandonment',
+                'Flashbacks related to a traumatic event',
+                'Frequent aggression',
+                'Frequent nightmares',
+                'Frequent temper tantrums',
+                'Grandiosity',
+                'Hallucinations (auditory or visual)',
+                'Hyperactive behavior',
+                'Hypervigilance',
+                'Impulsiveness',
+                'Inability to carry out daily activities or handle daily problems and stress',
+                'Inability to feel pleasure',
+                'Increased activity',
+                'Lack of motivation',
+                'Little interest or pleasure in doing things',
+                'Multiple physical ailments without obvious causes (such as headaches, stomach aches, vague and ongoing "aches and pains")',
+                'Paranoia',
+                'Pressured Speech',
+                'Problems related to substance use',
+                'Prolonged or strong feelings of irritability or anger',
+                'Racing thoughts',
+                'Sense of failure',
+                'Sex drive changes',
+                'Thoughts of self-harm',
+                'Thoughts of suicide',
+                'Trouble falling or staying asleep',
+                'Unable to feel pleasure',
+                'Uncontrollable worry',
+                'Worthlessness'
+            ];
+            const SOAP_FUNCTIONAL_IMPACT_AREAS = [
+                'Work',
+                'Socially/Relationally',
+                'School',
+                'Activities for Daily living',
+                'Other'
+            ];
+            const SOAP_RULA_TREATMENT_APPROACHES = [
+                'Acceptance & Commitment Therapy',
+                'Art therapy',
+                'Attachment based therapy',
+                'Brainspotting',
+                'CBT',
+                'Child-parent psychotherapy',
+                'Compassion focused therapy',
+                'Couples therapy',
+                'DBT',
+                'Eclectic therapy',
+                'EMDR',
+                'Emotionally focused therapy',
+                'Experiential therapy',
+                'Exposure Response Prevention',
+                'Expressive arts',
+                'Family therapy',
+                'Family Systems',
+                'Gestalt therapy',
+                'Gottman therapy',
+                'Grief therapy',
+                'Humanistic therapy',
+                'Internal Family Systems',
+                'Interpersonal',
+                'Meditation/ mindfulness',
+                'Motivational interviewing',
+                'Narrative therapy',
+                'Nurtured Heart therapy',
+                'Person-centered therapy',
+                'Play therapy',
+                'Positive psychology',
+                'Psychodynamic therapy',
+                'Solution-focused therapy',
+                'Somatic therapy',
+                'Strength based therapy',
+                'Supportive therapy',
+                'Trauma-focused therapy',
+                'TF-CBT'
+            ];
+            const SOAP_RULA_SPECIFIC_INTERVENTIONS = [
+                'Assessed for risk factors',
+                'Assigned behavioral experiment to test belief',
+                'Completed DBT chain analysis of target behavior',
+                'Completed thought record / cognitive restructuring worksheet',
+                'Developed committed action plan aligned with values',
+                'Developed fear/avoidance hierarchy',
+                'Discussed appropriate use of crisis resources/after hours coverage',
+                'Discussed barriers to change',
+                'Discussed bringing in family member to session',
+                'Discussed client\'s need for care coordination',
+                'Discussed getting client rematched with another Rula therapist.',
+                'Discussed homework from prior session',
+                'Discussed homework to complete before next session',
+                'Discussed how client could effectively cope when facing the same problem again',
+                'Discussed limits of confidentiality',
+                'Discussed temporary increase in frequency of visits',
+                'Discussed termination',
+                'Educated client about codependency/enabling',
+                'Elicited and reinforced change talk',
+                'Engaged client in completion of a safety plan',
+                'Engaged in role playing using healthy communication',
+                'Explored ambivalence / decisional balance',
+                'Explored how client has dealt with difficult situations in the past',
+                'Facilitated values clarification',
+                'Helped client identify dysfunctional coping mechanisms',
+                'Helped client identify negative impact of anger/expression',
+                'Helped client identify worst-case scenario, and plan how they could deal with it skillfully',
+                'Identified cognitive distortions',
+                'Implemented guided imagery intervention to support emotional regulation by visualizing triggering scenarios and practicing relaxation and adaptive coping strategies',
+                'Introduced DBT distress tolerance skills in session',
+                'Introduced DBT emotion regulation skills',
+                'Introduced DBT interpersonal effectiveness skills',
+                'Introduced empathy-based techniques',
+                'Introduced somatic awareness',
+                'Mapped negative interaction cycle and taught EFT de-escalation/repair skill',
+                'Offered cognitive reframing of negative thoughts',
+                'Planned and/or conducted exposure with response prevention',
+                'Pointed out strengths and coping abilities',
+                'Practiced cognitive defusion exercise',
+                'Processed fears',
+                'Provided psychoeducation',
+                'Provided psychoeducation about client\'s diagnosis',
+                'Referred for couples therapy',
+                'Referred for family therapy',
+                'Referred for psychiatric medication evaluation',
+                'Reviewed outcome measures to check for progress',
+                'Reviewed progress towards treatment goals',
+                'Talked through alternative problem-solving techniques',
+                'Taught and practiced assertive communication techniques',
+                'Taught and practiced reflective listening skills',
+                'Taught conflict resolution skills',
+                'Taught grounding skills for trauma symptoms',
+                'Taught mindfulness skills and practiced in session',
+                'Taught self-soothing techniques',
+                'Updated treatment plan with client',
+                'Used behavioral activation (activity scheduling)',
+                'Used OARS skills (open questions, affirmations, reflections, summaries)',
+                'Utilized art therapy techniques in relation to feelings',
+                'Utilized EMDR/ EFT techniques to address trauma symptoms',
+                'Utilized play therapy techniques to encourage client to describe stressors'
+            ];
+            const normalizeExactTaxonomySelections = (raw, options) => {
+                const candidates = Array.isArray(raw)
+                    ? raw
+                    : typeof raw === 'string'
+                        ? raw.split(/\r?\n|;/)
+                        : [];
+                const optionByNormalizedText = new Map(options.map(option => [option.trim().toLocaleLowerCase(), option]));
+                const selected = [];
+                candidates.forEach(candidate => {
+                    const text = String(candidate ?? '').replace(/^\s*[-*•]\s*/, '').trim();
+                    const canonical = optionByNormalizedText.get(text.toLocaleLowerCase());
+                    if (canonical && !selected.includes(canonical)) selected.push(canonical);
+                });
+                return selected;
+            };
+            const normalizeSymptomsFromAi = (aiPayload) => {
+                const selected = normalizeExactTaxonomySelections(
+                    aiPayload?.symptoms ?? aiPayload?.selected_symptoms ?? [],
+                    SOAP_SYMPTOM_OPTIONS
+                );
+                return selected.map(symptom => '• ' + symptom).join('\n');
+            };
+            const normalizeFunctionalImpactFromAi = (aiPayload) => {
+                const raw = aiPayload?.functional_impact ?? aiPayload?.functionalImpact ?? [];
+                const entries = Array.isArray(raw)
+                    ? raw
+                    : raw && typeof raw === 'object'
+                        ? Object.entries(raw).map(([area, impact]) => ({ area, impact }))
+                        : [];
+                const areaByNormalizedText = new Map(SOAP_FUNCTIONAL_IMPACT_AREAS.map(area => [area.toLocaleLowerCase(), area]));
+                const impacts = new Map();
+                entries.forEach(entry => {
+                    const areaText = String(entry?.area ?? entry?.category ?? '').trim();
+                    const area = areaByNormalizedText.get(areaText.toLocaleLowerCase());
+                    const impact = normalizeSupportValue(entry?.impact ?? entry?.description ?? entry?.evidence ?? entry?.text ?? '');
+                    if (!area || !impact) return;
+                    impacts.set(area, impacts.has(area) ? impacts.get(area) + ' ' + impact : impact);
+                });
+                return [...impacts.entries()]
+                    .map(([area, impact]) => '• ' + area + ': ' + impact)
+                    .join('\n');
+            };
+            const normalizeRulaInterventionsFromAi = (aiPayload) => {
+                const raw = aiPayload?.rula_interventions ?? aiPayload?.rulaInterventions ?? {};
+                const approaches = normalizeExactTaxonomySelections(
+                    raw?.treatment_approaches ?? raw?.treatmentApproaches ?? [],
+                    SOAP_RULA_TREATMENT_APPROACHES
+                );
+                const interventions = normalizeExactTaxonomySelections(
+                    raw?.specific_interventions ?? raw?.specificInterventions ?? [],
+                    SOAP_RULA_SPECIFIC_INTERVENTIONS
+                );
+                const sections = [];
+                if (approaches.length) sections.push('Treatment Approaches:\n' + approaches.map(value => '• ' + value).join('\n'));
+                if (interventions.length) sections.push('Specific Interventions:\n' + interventions.map(value => '• ' + value).join('\n'));
+                return sections.join('\n\n');
+            };
+            const normalizeSoapResponseFromAi = (aiPayload) => normalizeSupportValue(
+                aiPayload?.response ?? aiPayload?.client_response ?? aiPayload?.clientResponse ?? ''
+            );
+            const normalizeProgressTowardGoalsFromAi = (aiPayload) => normalizeSupportValue(
+                aiPayload?.progress_toward_goals ?? aiPayload?.progressTowardGoals ?? aiPayload?.goal_progress ?? ''
+            );
+
             const SOAP_SESSION_NOTE_PROSE_GUIDANCE = 'Clinician shorthand conversion (required): Treat all content in Session Information and its audit-proofing fields (Symptom Pattern / Severity Context, Functional Impact, Progress / Response to Treatment, and Medical Necessity Rationale) as source notes, often fragments. Convert relevant details into complete, natural, chart-ready sentences in the appropriate generated section; do not copy fragments, field labels, or label/value lists verbatim. Preserve supported facts, attribution, qualifiers, timeframes, numbers, names, pronouns, and uncertainty without adding or inferring details. Retain chart conventions such as "Ct", "Cts", and "Writer"; do not expand abbreviations or add parenthetical definitions.';
 
             const SOAP_MEDICAL_NECESSITY_GUIDANCE = 'For Medical Necessity, write 1-2 concise sentences, ideally 25-45 words and never more than 55, as an evidence bridge. Name only the clinician-entered diagnosis or diagnoses directly relevant to today\'s documented need, preserving the diagnosis label and code as entered. Connect one current-session-supported symptom or behavior to its documented functional effect; when a functional effect is not documented, connect the session-supported need to a relevant active treatment goal. State why continued skilled clinician-guided treatment remains needed to address that documented need. Keep the session reference to one brief treatment target; do not list techniques or interventions, repeat history, copy collateral events, or recap details already documented elsewhere in the SOAP. Use impairment, risk, relapse, deterioration, benefit, response, progress, or improvement only when explicitly documented. A diagnosis or active treatment plan is context, never proof of today\'s symptoms or that a goal was addressed. A clinician-entered necessity rationale is source context, not proof of today\'s need; use it only when the current-session record supports it and restate the supported point in concise prose rather than copying it verbatim. If a link is unsupported, omit it rather than infer or pad. Use a natural form such as: "Ongoing skilled treatment remains medically necessary for [relevant diagnosis] because [session-supported symptom or behavior] continues to affect [documented function or active treatment target]. Continued clinician-guided care is needed to [supported treatment aim]."';
@@ -10175,11 +10441,31 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 if (requested.has('interventionsAndPurpose')) {
                     fieldInstructions.push('For Interventions and Purpose, use the completed Objective section and the exact interventions identified from it. For each identified intervention, name it and state its concise clinical purpose by connecting the documented action to the session material and a relevant active treatment goal or objective when the connection is supported. Use one short sentence per intervention, use Writer and Ct phrasing and the assigned client or member names/pronouns from Instructions, do not claim an effect or client response that is not documented, and do not add interventions that were not identified from Objective. If no intervention was identified, return "No interventions were identified in Objective."');
                 }
+                if (requested.has('symptoms')) {
+                    fieldInstructions.push('Symptoms: select only symptoms explicitly reported or clearly described in the session record. Return symptoms as an array of exact taxonomy strings, with no additions or paraphrases. Choose only supported terms and return an empty array when none are documented. Avoid duplicate terms. Allowed terms: ' + JSON.stringify(SOAP_SYMPTOM_OPTIONS) + '.');
+                }
+                if (requested.has('functionalImpact')) {
+                    fieldInstructions.push('Functional Impact: describe only documented effects on functioning. Return functional_impact as an array of objects with exact area and a concise evidence-based impact description. Use only these exact area labels: ' + JSON.stringify(SOAP_FUNCTIONAL_IMPACT_AREAS) + '. Include a category only when its impact is explicitly documented; return an empty array when none are documented. Refer to the client as Ct and the clinician as Writer, and use assigned member names and pronouns for couple or family sessions.');
+                }
+                if (requested.has('rulaInterventions')) {
+                    fieldInstructions.push('RULA Interventions: return rula_interventions as an object with treatment_approaches and specific_interventions arrays. Select only when directly documented or clearly supported by an actual intervention in Objective. Use exact strings from the supplied taxonomies; never invent, infer, or substitute a nearby label. Return empty arrays when no choices are supported. Allowed treatment approaches: ' + JSON.stringify(SOAP_RULA_TREATMENT_APPROACHES) + '. Allowed specific interventions: ' + JSON.stringify(SOAP_RULA_SPECIFIC_INTERVENTIONS) + '.');
+                }
+                if (requested.has('response')) {
+                    fieldInstructions.push('Response: write a concise DARP-style description of how Ct responded to interventions actually documented in Objective. Include only an explicitly documented verbal, behavioral, emotional, or functional response; do not infer engagement, benefit, insight, or progress from participation alone. Use Ct and Writer, with assigned member names and pronouns where applicable. Return an empty string when no response was documented.');
+                }
+                if (requested.has('progressTowardGoals')) {
+                    fieldInstructions.push('Progress Toward Goals: describe progress only when the current session contains specific evidence tied to an active treatment goal or objective. Briefly identify the relevant goal and state the documented example; do not infer progress from a goal, attendance, participation, or intervention alone. Use Ct and Writer and assigned member names/pronouns. Return an empty string when no session-specific progress evidence is documented.');
+                }
                 const jsonKeyByField = {
                     sessionFocus: 'session_focus',
                     diagnosticSupport: 'diagnostic_support',
                     medicalNecessity: 'medical_necessity',
-                    interventionsAndPurpose: 'interventions_and_purpose'
+                    interventionsAndPurpose: 'interventions_and_purpose',
+                    symptoms: 'symptoms',
+                    functionalImpact: 'functional_impact',
+                    rulaInterventions: 'rula_interventions',
+                    response: 'response',
+                    progressTowardGoals: 'progress_toward_goals'
                 };
                 const requestedJsonKeys = [...requested].map(field => jsonKeyByField[field]).filter(Boolean);
                 const systemPrompt = `You are a behavioral-health documentation assistant writing only the requested chart-ready support fields. Use only facts explicitly documented in the supplied current-session record and treatment context. ${SOAP_SESSION_NOTE_PROSE_GUIDANCE} ${fieldInstructions.join(' ')} Diagnosis alone is not evidence; do not invent a symptom-diagnosis relationship. For Medical Necessity, do not list interventions, techniques, progress, response, or collateral events unless one is essential to explain the current need. Do not evaluate diagnostic criteria or explain why the diagnosis is valid. If no diagnosis is listed, return an empty diagnostic_support array and an empty medical_necessity string. Do not write or return fields that were not requested. For Diagnostic Support, use the exact JSON shape [{"diagnosis":"...","sentences":["...","..."]}] and use the locked chart terms Ct and Writer. Return only JSON with the requested keys: ${requestedJsonKeys.join(', ')}.`;
@@ -10191,11 +10477,15 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     + (requested.has('medicalNecessity') || requested.has('interventionsAndPurpose')
                         ? '\n\nActive treatment plan context (not evidence that a goal was addressed today):\n' + getActiveTreatmentPlanNecessityContext(client)
                         : '')
+                    + (requested.has('progressTowardGoals')
+                        ? '\n\nActive treatment goals and objectives (context only, not evidence of progress):\n' + getActiveTreatmentPlanNecessityContext(client)
+                        : '')
                     + (requested.has('interventionsAndPurpose')
                         ? '\n\nInterventions identified from the organized Objective section (use these names only):\n'
                             + (interventionsForPurpose.length ? interventionsForPurpose.map(name => `- ${name}`).join('\n') : '- None')
                         : '')
                     + (requested.has('interventionsAndPurpose')
+                        || ['symptoms', 'functionalImpact', 'rulaInterventions', 'response', 'progressTowardGoals'].some(field => requested.has(field))
                         ? '\n\nClient instructions context (including assigned pronouns and session members):\n' + getInstructionsContext(client, appointment)
                         : '')
                     + '\n\nComplete documented session record:\n'
@@ -10206,12 +10496,38 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     sessionFocus: requested.has('sessionFocus') ? normalizeSoapSessionFocusFromAi(aiPayload) : '',
                     diagnosticSupport: requested.has('diagnosticSupport') ? normalizeDiagnosticSupportFromAi(aiPayload) : '',
                     medicalNecessity: requested.has('medicalNecessity') ? normalizeMedicalNecessityFromAi(aiPayload) : '',
-                    interventionsAndPurpose: requested.has('interventionsAndPurpose') ? normalizeInterventionsAndPurposeFromAi(aiPayload) : ''
+                    interventionsAndPurpose: requested.has('interventionsAndPurpose') ? normalizeInterventionsAndPurposeFromAi(aiPayload) : '',
+                    symptoms: requested.has('symptoms') ? normalizeSymptomsFromAi(aiPayload) : '',
+                    functionalImpact: requested.has('functionalImpact') ? normalizeFunctionalImpactFromAi(aiPayload) : '',
+                    rulaInterventions: requested.has('rulaInterventions') ? normalizeRulaInterventionsFromAi(aiPayload) : '',
+                    response: requested.has('response') ? normalizeSoapResponseFromAi(aiPayload) : '',
+                    progressTowardGoals: requested.has('progressTowardGoals') ? normalizeProgressTowardGoalsFromAi(aiPayload) : ''
                 };
-                if (!Object.values(result).some(Boolean)) {
-                    throw new Error('AI returned empty requested SOAP support fields.');
+                const missingJsonKeys = requestedJsonKeys.filter(key =>
+                    !Object.prototype.hasOwnProperty.call(aiPayload || {}, key)
+                );
+                if (missingJsonKeys.length > 0) {
+                    throw new Error('AI omitted requested SOAP fields: ' + missingJsonKeys.join(', '));
                 }
                 return result;
+            };
+
+            const applyGeneratedClinicalSupportField = (appointment, fieldKey, value, client) => {
+                if (!appointment) return;
+                if (!appointment.soap) appointment.soap = { s: '', o: '', a: '', p: '' };
+                const reviewState = ensureSoapSupportFieldReviewState(appointment);
+                if (fieldKey === 'response') {
+                    const response = normalizeCoupleCollectiveReferences(String(value || '').trim(), client, appointment);
+                    appointment.soap.response = '';
+                    appointment.soap.response_suggestion = response ? [response] : [];
+                    reviewState.response = !response;
+                    return;
+                }
+                const normalizedValue = fieldKey === 'symptoms'
+                    ? String(value || '')
+                    : normalizeCoupleCollectiveReferences(String(value || ''), client, appointment);
+                appointment.soap[fieldKey] = normalizedValue;
+                reviewState[fieldKey] = true;
             };
 
             const setSoapSupportRefreshState = (button, label, isLoading) => {
@@ -10346,6 +10662,36 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     if (isCurrentAppointmentContext(appointmentContext)) alert(`Failed to refresh Interventions and Purpose. ${error.message}`);
                 } finally {
                     if (refreshButton?.isConnected) setSoapSupportRefreshState(refreshButton, 'Interventions and Purpose', false);
+                }
+            };
+
+            const refreshGeneratedClinicalSupportField = async (fieldKey) => {
+                const config = SOAP_GENERATED_CLINICAL_FIELD_CONFIG[fieldKey];
+                const appointmentContext = getSelectedAppointmentContext();
+                const appointment = getAppointmentFromContext(appointmentContext);
+                const client = appointmentContext ? findClient(appointmentContext.clientId) : null;
+                if (!config || !client || !appointment) return;
+                const blockMessage = getObjectiveSupportRefreshBlockMessage(appointment);
+                if (blockMessage) {
+                    alert(blockMessage);
+                    return;
+                }
+
+                const refreshButton = document.getElementById(config.buttonId);
+                setSoapSupportRefreshState(refreshButton, config.label, true);
+                try {
+                    const supportFields = await fetchSupportFieldsFromAI(client, appointment, [fieldKey]);
+                    applyGeneratedClinicalSupportField(appointment, fieldKey, supportFields[fieldKey], client);
+                    delete appointment.auditCheck;
+                    markDirty();
+                    if (isCurrentAppointmentContext(appointmentContext)) renderSoap();
+                } catch (error) {
+                    console.error(config.label + ' refresh error:', error);
+                    if (isCurrentAppointmentContext(appointmentContext)) {
+                        alert('Failed to refresh ' + config.label + '. ' + error.message);
+                    }
+                } finally {
+                    if (refreshButton?.isConnected) setSoapSupportRefreshState(refreshButton, config.label, false);
                 }
             };
 
@@ -11374,6 +11720,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const values = {
                     s: soap.s,
                     o: soap.o,
+                    symptoms: soap.symptoms,
+                    functionalImpact: soap.functionalImpact,
+                    rulaInterventions: soap.rulaInterventions,
+                    response: soap.response,
+                    progressTowardGoals: soap.progressTowardGoals,
                     interventions: String(soap.interventions || '').trim() || formatInterventionsByModality(resolvedInterventions),
                     interventionsAndPurpose: soap.interventionsAndPurpose,
                     a: soap.a,
@@ -11431,6 +11782,10 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     });
                 }
                 if (sectionKey === 'treatmentPlan' && getActiveTreatmentPlanGoals(client).length === 0) return true;
+                if (SOAP_AI_REVIEW_FIELD_KEYS.includes(sectionKey)) {
+                    return String(values[sectionKey] || '').trim().length > 0
+                        || appointment?.soap?.supportFieldReviewState?.[sectionKey] === true;
+                }
                 return String(values[sectionKey] || '').trim().length > 0;
             };
             const updateSoapCompletionIndicator = () => {
@@ -11681,6 +12036,64 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 `).join('');
             };
             
+            const SOAP_GENERATED_CLINICAL_FIELD_CONFIG = {
+                symptoms: { label: 'Symptoms', buttonId: 'refreshSymptomsBtn', placeholder: 'Generated from the documented session after Objective is approved.' },
+                functionalImpact: { label: 'Functional Impact', buttonId: 'refreshFunctionalImpactBtn', placeholder: 'Documented effects on work, relationships, school, daily living, or other functioning.' },
+                rulaInterventions: { label: 'RULA Interventions', buttonId: 'refreshRulaInterventionsBtn', placeholder: 'Taxonomy-matched approaches and interventions supported by the session.' },
+                response: { label: 'Response', buttonId: 'refreshResponseBtn', placeholder: 'No specific client response documented yet.' },
+                progressTowardGoals: { label: 'Progress Toward Goals', buttonId: 'refreshProgressTowardGoalsBtn', placeholder: 'Session-specific progress evidence tied to an active goal or objective.' }
+            };
+            const createGeneratedSoapSupportBlock = (fieldKey, value, canGenerateFromObjective, objectiveRefreshDisabledTitle, responseSuggestion = '') => {
+                const config = SOAP_GENERATED_CLINICAL_FIELD_CONFIG[fieldKey];
+                if (!config) return null;
+                const block = document.createElement('div');
+                block.className = 'soap-support-block';
+                block.dataset.soapSectionKey = fieldKey;
+
+                const header = document.createElement('div');
+                header.className = 'soap-support-header';
+                const label = document.createElement('span');
+                label.textContent = config.label;
+                const actions = document.createElement('div');
+                actions.className = 'soap-action-group';
+
+                const refresh = document.createElement('button');
+                refresh.type = 'button';
+                refresh.id = config.buttonId;
+                refresh.className = 'copy-btn soap-icon-btn';
+                refresh.title = canGenerateFromObjective ? 'Refresh ' + config.label : objectiveRefreshDisabledTitle;
+                refresh.setAttribute('aria-label', refresh.title);
+                refresh.disabled = !canGenerateFromObjective;
+                refresh.innerHTML = SOAP_ICON_SVGS.refresh;
+
+                const copy = document.createElement('button');
+                copy.type = 'button';
+                copy.className = 'copy-btn soap-icon-btn';
+                copy.dataset.target = fieldKey;
+                copy.title = 'Copy ' + config.label;
+                copy.setAttribute('aria-label', copy.title);
+                copy.innerHTML = SOAP_ICON_SVGS.copy;
+
+                actions.append(refresh, copy);
+                header.append(label, actions);
+
+                const textarea = document.createElement('textarea');
+                textarea.id = fieldKey;
+                textarea.className = 'soap-textarea soap-support-textarea';
+                textarea.placeholder = config.placeholder;
+                textarea.setAttribute('autocorrect', 'off');
+                textarea.setAttribute('autocapitalize', 'off');
+                textarea.spellcheck = true;
+                textarea.value = String(value || '');
+                if (fieldKey === 'response' && responseSuggestion) textarea.readOnly = true;
+
+                block.append(header, textarea);
+                if (fieldKey === 'response' && responseSuggestion) {
+                    block.insertAdjacentHTML('beforeend', renderSuggestionBox('response', responseSuggestion, 0));
+                }
+                return block;
+            };
+
             const renderSoap = () => {
                 if (recordViewClearedForSelectedClient) {
                     soapContentEl.innerHTML = '';
@@ -11710,6 +12123,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
 
                 const soapData = appointment.soap || { s: '', o: '', a: '', p: '' };
+                const responseSuggestion = Array.isArray(soapData.response_suggestion)
+                    ? soapData.response_suggestion.find(Boolean) || ''
+                    : String(soapData.response_suggestion || '');
                 const legacyPresentingProblem = isLegacySoapPresentingProblem(appointment);
                 const clientPresentingProblemText = legacyPresentingProblem
                     ? ''
@@ -12017,6 +12433,17 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         <div style="padding: 0 10px 8px; font-size: 0.78rem; color: var(--text-color-secondary);">Diagnoses load from the client record. Add or revise status when appropriate.</div>
                     </div>`;
 
+                Object.keys(SOAP_GENERATED_CLINICAL_FIELD_CONFIG).forEach(fieldKey => {
+                    const block = createGeneratedSoapSupportBlock(
+                        fieldKey,
+                        soapData[fieldKey],
+                        canGenerateFromObjective,
+                        objectiveRefreshDisabledTitle,
+                        fieldKey === 'response' ? responseSuggestion : ''
+                    );
+                    if (block) soapContentEl.appendChild(block);
+                });
+
                 const renderedSoapSections = Array.from(soapContentEl.children);
                 const soapSectionsByKey = new Map();
                 renderedSoapSections.forEach(sectionElement => {
@@ -12064,6 +12491,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 bindSoapRefreshAction('refreshInterventionsAndPurposeBtn', () => refreshInterventionsAndPurpose());
                 bindSoapRefreshAction('refreshPresentingProblemBtn', () => refreshSessionFocus());
                 bindSoapRefreshAction('refreshSessionFocusBtn', () => refreshSessionFocus());
+                bindSoapRefreshAction('refreshSymptomsBtn', () => refreshGeneratedClinicalSupportField('symptoms'));
+                bindSoapRefreshAction('refreshFunctionalImpactBtn', () => refreshGeneratedClinicalSupportField('functionalImpact'));
+                bindSoapRefreshAction('refreshRulaInterventionsBtn', () => refreshGeneratedClinicalSupportField('rulaInterventions'));
+                bindSoapRefreshAction('refreshResponseBtn', () => refreshGeneratedClinicalSupportField('response'));
+                bindSoapRefreshAction('refreshProgressTowardGoalsBtn', () => refreshGeneratedClinicalSupportField('progressTowardGoals'));
 
                 refreshObjectiveActionButtons(appointment);
                 setSoapPostObjectiveProcessingState(objectiveOrganizing);
@@ -12089,7 +12521,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         <button class="suggestion-accept-replace">Use Suggestion</button>
                     `;
                 } else { // It's a new suggestion (string)
-                    suggestionTitle = 'Suggestion for Addition:';
+                    suggestionTitle = type === 'response' ? 'Suggested Response:' : 'Suggestion for Addition:';
                     suggestionContent = `<strong>${suggestionTitle}</strong> ${suggestion}`;
                     actionsHtml = `
                         <button class="suggestion-accept">Accept</button>
@@ -12099,7 +12531,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 return `
                     <div class="suggestion-box" data-suggestion-type="${type}" data-suggestion-index="${index}">
-                        <button class="suggestion-close" title="Decline both" aria-label="Decline both original and suggestion">X</button>
+                        <button class="suggestion-close" title="Dismiss suggestion" aria-label="Dismiss suggestion">X</button>
                         <div class="suggestion-text">${suggestionContent}</div>
                         <div class="suggestion-actions">
                             ${actionsHtml}
@@ -13762,6 +14194,18 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 updateGenerateNoteButtonState();
             };
 
+            const SOAP_GENERATED_SUPPORT_TEXTAREA_IDS = new Set([
+                'diagnosticSupport',
+                'medicalNecessity',
+                'presentingProblem',
+                'sessionFocus',
+                'interventionsAndPurpose',
+                'symptoms',
+                'functionalImpact',
+                'rulaInterventions',
+                'response',
+                'progressTowardGoals'
+            ]);
             const saveGeneratedSoapSupport = (textarea) => {
                 const client = findClient(selectedClientId);
                 const appointment = findAppointment(client, selectedAppointmentId);
@@ -13771,9 +14215,17 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     medicalNecessity: 'medicalNecessity',
                     presentingProblem: 'presentingProblem',
                     sessionFocus: 'sessionFocus',
-                    interventionsAndPurpose: 'interventionsAndPurpose'
+                    interventionsAndPurpose: 'interventionsAndPurpose',
+                    symptoms: 'symptoms',
+                    functionalImpact: 'functionalImpact',
+                    rulaInterventions: 'rulaInterventions',
+                    response: 'response',
+                    progressTowardGoals: 'progressTowardGoals'
                 })[textarea.id] || 'diagnosticSupport';
                 appointment.soap[fieldKey] = textarea.value;
+                if (SOAP_AI_REVIEW_FIELD_KEYS.includes(fieldKey)) {
+                    ensureSoapSupportFieldReviewState(appointment)[fieldKey] = true;
+                }
                 delete appointment.auditCheck;
                 markDirty();
             };
@@ -14107,7 +14559,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     return;
                 }
                 if (e.target.matches('.soap-textarea')) {
-                    if (e.target.id === 'diagnosticSupport' || e.target.id === 'medicalNecessity' || e.target.id === 'presentingProblem' || e.target.id === 'sessionFocus' || e.target.id === 'interventionsAndPurpose') {
+                    if (SOAP_GENERATED_SUPPORT_TEXTAREA_IDS.has(e.target.id)) {
                         saveGeneratedSoapSupport(e.target);
                         return;
                     }
@@ -14124,7 +14576,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             });
             soapContentEl.addEventListener('keydown', (e) => {
                 if (e.target.matches('.soap-textarea') && !e.target.matches('.soap-session-field')) {
-                    if (e.target.id !== 'diagnosticSupport' && e.target.id !== 'medicalNecessity' && e.target.id !== 'presentingProblem' && e.target.id !== 'sessionFocus' && e.target.id !== 'interventionsAndPurpose') {
+                    if (!SOAP_GENERATED_SUPPORT_TEXTAREA_IDS.has(e.target.id)) {
                         handleBulletedKeyDown(e);
                     }
                 }
@@ -14132,7 +14584,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             soapContentEl.addEventListener('focus', (e) => {
                 if (e.target.matches('.soap-textarea')) {
                     if (e.target.matches('.soap-session-field')) return;
-                    if (e.target.id === 'diagnosticSupport' || e.target.id === 'medicalNecessity' || e.target.id === 'presentingProblem' || e.target.id === 'sessionFocus' || e.target.id === 'interventionsAndPurpose') return;
+                    if (SOAP_GENERATED_SUPPORT_TEXTAREA_IDS.has(e.target.id)) return;
                     const textarea = e.target;
                     if (textarea.value.length === 0) {
                         textarea.value = '• ';
@@ -14307,7 +14759,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const sectionKey = type.toLowerCase();
                 const previousRedundancyReview = getObjectiveRedundancyReview(appointment);
 
-                const textarea = document.getElementById(`soap${type.toUpperCase()}`);
+                const textarea = type === 'response'
+                    ? document.getElementById('response')
+                    : document.getElementById('soap' + type.toUpperCase());
                 const sectionViewportOffset = textarea
                     ? textarea.offsetTop - soapPanelContent.scrollTop
                     : null;
@@ -14332,7 +14786,12 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     }
                 }
 
-                if (textToAdd) {
+                if (sectionKey === 'response') {
+                    const responseText = textToAdd ? String(textToAdd).trim() : '';
+                    if (textarea) textarea.value = responseText;
+                    appointment.soap.response = responseText;
+                    ensureSoapSupportFieldReviewState(appointment).response = true;
+                } else if (textToAdd) {
                     if (sectionKey === 'o') textToAdd = normalizeObjectiveLine(textToAdd);
                     const currentText = textarea.value.trim();
                     // Ensure the text to add is a proper bullet point.
@@ -14369,7 +14828,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 renderSoap();
 
                 requestAnimationFrame(() => {
-                    const rerenderedTextarea = document.getElementById(`soap${type.toUpperCase()}`);
+                    const rerenderedTextarea = type === 'response'
+                        ? document.getElementById('response')
+                        : document.getElementById('soap' + type.toUpperCase());
                     if (rerenderedTextarea && sectionViewportOffset !== null) {
                         soapPanelContent.scrollTop = Math.max(0, rerenderedTextarea.offsetTop - sectionViewportOffset);
                         return;
@@ -14424,6 +14885,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             const SOAP_PLATFORM_SECTION_DEFS = [
                 { key: 's', label: 'Subjective', description: 'Client-reported concerns, symptoms, goals, and relevant self-report.' },
                 { key: 'o', label: 'Objective', description: 'Observable status, mental-status findings, and documented Writer actions.' },
+                { key: 'symptoms', label: 'Symptoms', description: 'Session-supported symptoms selected from the configured symptom taxonomy.' },
+                { key: 'functionalImpact', label: 'Functional Impact', description: 'Documented effects of symptoms on work, relationships, school, daily living, or other functioning.' },
+                { key: 'rulaInterventions', label: 'RULA Interventions', description: 'Supported treatment approaches and specific interventions selected from the RULA taxonomies.' },
+                { key: 'response', label: 'Response', description: 'A clinician-approved description of Ct’s documented response to session interventions.' },
+                { key: 'progressTowardGoals', label: 'Progress Toward Goals', description: 'Session-specific progress tied to active treatment goals with supporting evidence.' },
                 { key: 'mentalStatusExam', label: 'Mental Status Exam', description: 'Structured mental-status findings entered and reviewed by the clinician.' },
                 { key: 'interventions', label: 'Interventions', description: 'Interventions identified from the organized Objective content.' },
                 { key: 'interventionsAndPurpose', label: 'Interventions and Purpose', description: 'AI-generated explanation of the Objective-supported interventions and their connection to session content and active treatment goals.' },
@@ -14685,6 +15151,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 if (!soap || typeof soap !== 'object') return false;
                 const storedContentKeys = [
                     's', 'o', 'a', 'p', 'interventions', 'interventionsAndPurpose',
+                    'symptoms', 'functionalImpact', 'rulaInterventions', 'response', 'response_suggestion', 'progressTowardGoals',
                     'treatmentGoalProgress', 'presentingProblem', 'sessionFocus',
                     'clientPresentingProblem', 'diagnosticSupport', 'medicalNecessity',
                     'diagnosisWithSubstantiation', 'diagnosisWithoutSubstantiation', 'diagnosisStatus',
@@ -15282,6 +15749,12 @@ Requirements:
                 delete appointment.soap.medicalNecessity;
                 delete appointment.soap.presentingProblem;
                 delete appointment.soap.sessionFocus;
+                delete appointment.soap.interventionsAndPurpose;
+                SOAP_AI_REVIEW_FIELD_KEYS.forEach(key => {
+                    delete appointment.soap[key];
+                    delete appointment.soap[key + '_suggestion'];
+                });
+                appointment.soap.supportFieldReviewState = {};
                 delete appointment.soap.objectiveRedundancyReview;
                 appointment.soap.objectiveInterventionMatches = [];
                 const objectiveActionState = ensureSoapObjectiveActionState(appointment);
@@ -15502,7 +15975,17 @@ Requirements:
                     }
 
                     const diagnoses = getClientDiagnosisNames(client);
-                    const requestedSupportFields = ['sessionFocus', 'diagnosticSupport', 'medicalNecessity', 'interventionsAndPurpose']
+                    const requestedSupportFields = [
+                        'sessionFocus',
+                        'diagnosticSupport',
+                        'medicalNecessity',
+                        'interventionsAndPurpose',
+                        'symptoms',
+                        'functionalImpact',
+                        'rulaInterventions',
+                        'response',
+                        'progressTowardGoals'
+                    ]
                         .filter(sectionKey => isSoapPlatformSectionEnabled(client, sectionKey));
                     let supportFields = null;
                     if (requestedSupportFields.length > 0) {
@@ -15540,6 +16023,11 @@ Requirements:
                                     supportErrors.push('Interventions and Purpose was not returned.');
                                 }
                             }
+                            SOAP_AI_REVIEW_FIELD_KEYS.forEach(fieldKey => {
+                                if (requestedSupportFields.includes(fieldKey)) {
+                                    applyGeneratedClinicalSupportField(appointment, fieldKey, supportFields[fieldKey], client);
+                                }
+                            });
                             const diagnosisSupportRequested = requestedSupportFields.some(field => ['diagnosticSupport', 'medicalNecessity'].includes(field));
                             if (diagnosisSupportRequested && diagnoses.length === 0) {
                                 supportErrors.push('no client diagnosis is recorded');
