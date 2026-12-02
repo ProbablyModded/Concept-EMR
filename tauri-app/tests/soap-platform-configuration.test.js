@@ -98,13 +98,21 @@ for (const path of ['index.html', 'src/index.html']) {
     test(`${path} generates only configured post-Objective fields`, async () => {
         const html = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-        assert.match(html, /const requestedSupportFields = \['sessionFocus', 'diagnosticSupport', 'medicalNecessity', 'interventionsAndPurpose'\]/);
+        assert.match(html, /const requestedSupportFields = \[\s*'sessionFocus'[\s\S]*?'symptoms'[\s\S]*?'functionalImpact'[\s\S]*?'rulaInterventions'[\s\S]*?'response'[\s\S]*?'progressTowardGoals'[\s\S]*?\]\s*\.filter/);
         assert.match(html, /fetchSupportFieldsFromAI\(client, appointment, requestedSupportFields\)/);
         assert.match(html, /const interventionsEnabled = isSoapPlatformSectionEnabled\(client, 'interventions'\)/);
         assert.match(html, /const fetchSupportFieldsFromAI = async \(client, appointment, requestedFields/);
         assert.match(html, /Do not write or return fields that were not requested/);
         assert.match(html, /Interventions and Purpose, use the completed Objective section and the exact interventions identified from it/);
         assert.match(html, /Interventions identified from the organized Objective section \(use these names only\)/);
+        for (const fieldKey of ['symptoms', 'functionalImpact', 'rulaInterventions', 'response', 'progressTowardGoals']) {
+            assert.match(html, new RegExp("key: '" + fieldKey + "', label:"));
+        }
+        assert.match(html, /const SOAP_SYMPTOM_OPTIONS = \[/);
+        assert.match(html, /const SOAP_RULA_TREATMENT_APPROACHES = \[/);
+        assert.match(html, /const SOAP_RULA_SPECIFIC_INTERVENTIONS = \[/);
+        assert.match(html, /type === 'response' \? 'Suggested Response:'/);
+        assert.match(html, /ensureSoapSupportFieldReviewState\(appointment\)\.response = true/);
     });
 
     test(`${path} renders the selectable diagnosis and treatment-plan output sections`, async () => {

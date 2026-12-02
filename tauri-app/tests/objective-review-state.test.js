@@ -8,7 +8,7 @@ const loadReviewRuntime = (html, appointment) => {
         'tokenizeForSoapTopic', 'scoreTopicOverlap', 'hasStrongSingleTopicAnchor', 'buildObjectiveTopicClusters',
         'splitSoapBulletItems', 'joinSoapBulletItems', 'normalizeObjectiveLine', 'normalizeObjectiveRedundancyLabel',
         'normalizeObjectiveRedundancyGroupsFromAi', 'deriveObjectiveTopicLabel', 'buildLocalObjectiveTopicGroups',
-        'completeObjectiveTopicGroups', 'limitObjectiveReviewDefaults', 'ensureSoapObjectiveActionState', 'updateSoapFieldValue',
+        'completeObjectiveTopicGroups', 'limitObjectiveReviewDefaults', 'SOAP_AI_REVIEW_FIELD_KEYS', 'ensureSoapObjectiveActionState', 'updateSoapFieldValue',
         'getObjectiveRedundancySuggestionItems', 'buildObjectiveRedundancyReviewData', 'getObjectiveRedundancyItemsForReview',
         'getSelectedObjectiveRedundancyIndexes', 'getSelectedObjectiveRedundancyItemIndexes',
         'getObjectiveRedundancyGroupedItemIndexes', 'getObjectiveRedundancyGroupedSuggestionSourceIndexes',

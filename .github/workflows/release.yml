@@ -72,9 +72,9 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} fixes SOAP EHR Configuration section reordering and improves appointment and treatment-plan date selection. SOAP sections can be reordered by dragging their handles or using the arrow keys. Date calendars close when a date is selected and include a close button.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds configurable Symptoms, Functional Impact, RULA Interventions, Response, and Progress Toward Goals sections after Objective approval. Symptom and intervention selections use the supplied taxonomies, Response requires clinician approval, and each generated field can be refreshed individually.
 
-            Existing client defaults, appointments, notes, and treatment-plan dates are retained.
+            Existing notes retain their saved content and section layouts.
           releaseDraft: true
           prerelease: false
 
