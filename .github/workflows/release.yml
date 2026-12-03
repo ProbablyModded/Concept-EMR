@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} redesigns Session Information as a compact two-column panel. Start and end times use a single HH:MM field with a separate AM/PM selector; duration updates automatically. Copy output keeps full documentation labels, complete field values, zero-padded service dates, and CPT descriptions.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} makes the Session Information header more compact with icon-only Instructions and a right-arrow Generate control. The controls retain accessible labels and the Generate control reports processing state.
 
             Existing note data and Session Information options are preserved.
           releaseDraft: true
