@@ -5,8 +5,11 @@ import {
     SOAP_SESSION_INFORMATION_FIELDS,
     areSoapSessionInformationValuesComplete,
     formatSoapSessionInformation,
+    formatSoapDateForDocumentation,
+    formatPsychotherapyTimeEntry,
     getClientPhysicalLocations,
     normalizeSoapSessionInformationInclusion,
+    parsePsychotherapyTimeEntry,
     resolveSoapPhysicalLocation
 } from '../src/soap-session-information.js';
 
@@ -14,27 +17,41 @@ test('Session Information emits checked items in the requested order under one h
     const text = formatSoapSessionInformation({
         client: 'Jane Doe',
         additionalParticipants: 'None',
-        dateOfService: 'November 10, 2026',
+        dateOfService: formatSoapDateForDocumentation('11/10/2026'),
         psychotherapyStartTime: '10:00 AM',
         psychotherapyEndTime: '10:53 AM',
         actualPsychotherapyMinutes: '53 minutes',
         modality: 'Telehealth',
         clientPhysicalLocation: 'Home: 12 Main St',
-        serviceTypeCpt: '90837'
+        serviceTypeCpt: '90837 — Individual psychotherapy, 60 minutes'
     });
 
     assert.equal(text, [
         'Session Information:',
         'Client: Jane Doe',
         'Additional Participants: None',
-        'Date of Service: November 10, 2026',
-        'Start Time: 10:00 AM',
-        'End Time: 10:53 AM',
+        'Date of Service: 11/10/2026',
+        'Psychotherapy Start Time: 10:00 AM',
+        'Psychotherapy End Time: 10:53 AM',
         'Actual Time of Psychotherapy: 53 minutes',
         'Modality: Telehealth',
-        "Client's Physical Location: Home: 12 Main St",
-        'Service Type / CPT Code: 90837'
+        "Client's Location: Home: 12 Main St",
+        'CPT Code: 90837 — Individual psychotherapy, 60 minutes'
     ].join('\n'));
+});
+
+test('documentation labels remain full length and service dates use padded MM/DD/YYYY', () => {
+    assert.equal(formatSoapDateForDocumentation('2026-12-03'), '12/03/2026');
+    assert.equal(formatSoapDateForDocumentation('12/3/2026'), '12/03/2026');
+    assert.equal(formatSoapDateForDocumentation('November 10, 2026'), 'November 10, 2026');
+});
+
+test('combined time entry inserts a colon, preserves partial typing, and validates on commit', () => {
+    assert.deepEqual(parsePsychotherapyTimeEntry('0905'), { hour: '09', minute: '05', value: '09:05' });
+    assert.deepEqual(parsePsychotherapyTimeEntry('11'), { hour: '11', minute: '', value: '11' });
+    assert.deepEqual(parsePsychotherapyTimeEntry('1100', true), { hour: '11', minute: '00', value: '11:00' });
+    assert.deepEqual(parsePsychotherapyTimeEntry('1360', true), { hour: '', minute: '', value: '' });
+    assert.equal(formatPsychotherapyTimeEntry('9', '5'), '09:05');
 });
 
 test('unchecked fields are omitted while checked fields with no value remain omitted', () => {
@@ -51,7 +68,7 @@ test('unchecked fields are omitted while checked fields with no value remain omi
         psychotherapyEndTime: '10:53 AM'
     }, inclusion);
 
-    assert.equal(text, 'Session Information:\nDate of Service: November 10, 2026\nStart Time: 10:00 AM');
+    assert.equal(text, 'Session Information:\nDate of Service: November 10, 2026\nPsychotherapy Start Time: 10:00 AM');
 });
 
 test('empty selections produce no Session Information block', () => {
@@ -130,23 +147,47 @@ for (const path of ['../index.html', '../src/index.html']) {
         assert.equal((sessionSection.match(/renderSoapCopyButton\(/g) || []).length, 1);
         assert.doesNotMatch(sessionSection, /renderSessionInformationIncludeCheckbox|soap-session-info-checkbox/);
         assert.match(sessionSection, /Add'l Ptcpt/);
+        assert.match(sessionSection, />Service Date</);
         assert.match(sessionSection, />Ct's Location</);
         assert.doesNotMatch(sessionSection, /Ct's Location:/);
         assert.match(sessionSection, />CPT</);
-        assert.equal((sessionSection.match(/soap-session-info-item--inline/g) || []).length, 6);
+        assert.equal((sessionSection.match(/soap-session-info-item--inline/g) || []).length, 9);
+        const expectedDisplayLabels = [
+            '>Client</label>',
+            ">Add'l Ptcpt</span>",
+            '>Service Date</label>',
+            '>Start Time</label>',
+            '>End Time</label>',
+            '>Duration</label>',
+            '>Modality</label>',
+            ">Ct's Location</label>",
+            '>CPT</label>'
+        ];
+        const displayLabelPositions = expectedDisplayLabels.map(label => sessionSection.indexOf(label));
+        assert.ok(displayLabelPositions.every(position => position >= 0));
+        assert.deepEqual(displayLabelPositions, [...displayLabelPositions].sort((left, right) => left - right));
         assert.doesNotMatch(sessionSection, /Additional Participants \/ Interruptions/);
-        assert.match(sessionSection, /soap-session-time-summary/);
-        assert.match(html, /\.soap-session-time-grid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+        assert.doesNotMatch(sessionSection, /Psychotherapy Times|soap-session-time-grid|soap-session-time-control/);
+        assert.match(sessionSection, /id="soapPsychotherapyStartTimeInput"[^>]*data-session-time-input="start"[^>]*placeholder="__:__"/);
+        assert.match(sessionSection, /id="soapPsychotherapyEndTimeInput"[^>]*data-session-time-input="end"[^>]*placeholder="__:__"/);
+        assert.doesNotMatch(sessionSection, /data-session-field="(?:start|end)Minute"/);
+        assert.match(sessionSection, /id="soapActualPsychotherapyMinutes"[^>]*readonly/);
+        assert.match(sessionSection, /data-session-field="startHour" data-session-time-input="start"/);
+        assert.match(sessionSection, /data-session-field="endHour" data-session-time-input="end"/);
+        assert.match(sessionSection, /Psychotherapy Start Time AM\/PM/);
+        assert.match(sessionSection, /Psychotherapy End Time AM\/PM/);
+        assert.match(html, /SERVICE_TYPE_CPT_OPTIONS\.find\(option => option\.value === serviceTypeCpt\)\?\.label \|\| serviceTypeCpt/);
         assert.match(html, /\.soap-support-block\[data-soap-section-key="sessionInformation"\]\s*\{[^}]*container-type:\s*inline-size/);
-        const narrowSessionLayout = html.match(/@container \(max-width: 760px\)\s*\{([\s\S]*?)\n        \}/)?.[1] || '';
-        assert.match(narrowSessionLayout, /\.soap-session-info-item--inline[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
-        assert.match(narrowSessionLayout, /\.soap-session-time-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-        assert.match(narrowSessionLayout, /\.soap-session-time-control:last-child\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+        assert.match(html, /\.soap-session-info-item\s*\{[^}]*grid-template-columns:\s*var\(--soap-session-label-width\) minmax\(0, 1fr\)[^}]*gap:\s*8px[^}]*padding:\s*0[^}]*border:\s*0/);
+        assert.match(html, /\.soap-session-information-items \.setting-input:not\(\[type="checkbox"\]\)\s*\{[^}]*height:\s*28px/);
+        assert.match(html, /\.soap-session-time-entry\s*\{[^}]*flex:\s*0 0 96px/);
+        assert.match(html, /\.soap-session-period\s*\{[^}]*flex:\s*0 0 70px/);
+        assert.match(html, /@container \(max-width: 340px\)/);
+        assert.match(html, /@container \(max-width: 340px\)\s*\{[^}]*\.soap-session-information-items\s*\{\s*--soap-session-label-width:\s*92px/);
         assert.match(html, /#soapContent\s*\{[^}]*gap:\s*12px/);
         assert.match(html, /#soapContent\s*> \.soap-section,[\s\S]*?#soapContent\s*> \.soap-support-block\s*\{\s*margin:\s*0/);
         assert.doesNotMatch(html, /\.soap-support-block\s*\{[^}]*border:\s*1px solid #0f766e/);
         assert.match(html, /\.soap-header,\s*\.soap-support-header\s*\{[^}]*font-size:\s*0\.95rem[^}]*font-weight:\s*700/);
-        assert.match(html, /grid-template-columns: minmax\(104px, 32%\) minmax\(0, 1fr\)/);
         assert.match(sessionSection, /id="toggleSoapSessionInformationBtn"/);
         assert.match(sessionSection, /sessionInformationCollapsed/);
         assert.match(html, /data-session-field="clientPhysicalLocationId"/);

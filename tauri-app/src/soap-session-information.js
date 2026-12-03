@@ -1,13 +1,13 @@
 export const SOAP_SESSION_INFORMATION_FIELDS = [
-    { key: 'client', label: 'Client' },
-    { key: 'additionalParticipants', label: 'Additional Participants' },
-    { key: 'dateOfService', label: 'Date of Service' },
-    { key: 'psychotherapyStartTime', label: 'Start Time' },
-    { key: 'psychotherapyEndTime', label: 'End Time' },
-    { key: 'actualPsychotherapyMinutes', label: 'Actual Time of Psychotherapy' },
-    { key: 'modality', label: 'Modality' },
-    { key: 'clientPhysicalLocation', label: "Client's Physical Location" },
-    { key: 'serviceTypeCpt', label: 'Service Type / CPT Code' }
+    { key: 'client', label: 'Client', displayLabel: 'Client', documentationLabel: 'Client' },
+    { key: 'additionalParticipants', label: 'Additional Participants', displayLabel: "Add'l Ptcpt", documentationLabel: 'Additional Participants' },
+    { key: 'dateOfService', label: 'Date of Service', displayLabel: 'Service Date', documentationLabel: 'Date of Service' },
+    { key: 'psychotherapyStartTime', label: 'Psychotherapy Start Time', displayLabel: 'Start Time', documentationLabel: 'Psychotherapy Start Time' },
+    { key: 'psychotherapyEndTime', label: 'Psychotherapy End Time', displayLabel: 'End Time', documentationLabel: 'Psychotherapy End Time' },
+    { key: 'actualPsychotherapyMinutes', label: 'Actual Time of Psychotherapy', displayLabel: 'Duration', documentationLabel: 'Actual Time of Psychotherapy' },
+    { key: 'modality', label: 'Modality', displayLabel: 'Modality', documentationLabel: 'Modality' },
+    { key: 'clientPhysicalLocation', label: "Client's Location", displayLabel: "Ct's Location", documentationLabel: "Client's Location" },
+    { key: 'serviceTypeCpt', label: 'CPT Code', displayLabel: 'CPT', documentationLabel: 'CPT Code' }
 ];
 
 export const DEFAULT_SOAP_SESSION_INFORMATION_INCLUSION = Object.freeze(
@@ -55,10 +55,51 @@ export const formatSoapSessionInformation = (values = {}, included = DEFAULT_SOA
         .filter(field => selection[field.key])
         .map(field => {
             const value = String(values[field.key] ?? '').trim();
-            return value ? `${field.label}: ${value}` : '';
+            return value ? `${field.documentationLabel || field.label}: ${value}` : '';
         })
         .filter(Boolean);
     return lines.length ? `Session Information:\n${lines.join('\n')}` : '';
+};
+
+export const formatSoapDateForDocumentation = value => {
+    const text = String(value ?? '').trim();
+    const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    const usMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const match = isoMatch
+        ? { month: isoMatch[2], day: isoMatch[3], year: isoMatch[1] }
+        : usMatch
+            ? { month: usMatch[1], day: usMatch[2], year: usMatch[3] }
+            : null;
+    return match
+        ? `${String(match.month).padStart(2, '0')}/${String(match.day).padStart(2, '0')}/${match.year}`
+        : text;
+};
+
+export const formatPsychotherapyTimeEntry = (hour, minute) => {
+    const parsedHour = String(hour ?? '').replace(/\D/g, '').slice(0, 2);
+    const parsedMinute = String(minute ?? '').replace(/\D/g, '').slice(0, 2);
+    if (!parsedHour && !parsedMinute) return '';
+    const hourText = parsedHour ? parsedHour.padStart(2, '0') : '';
+    const minuteText = parsedMinute ? parsedMinute.padStart(2, '0') : '';
+    if (!hourText) return `:${minuteText}`;
+    return minuteText ? `${hourText}:${minuteText}` : hourText;
+};
+
+export const parsePsychotherapyTimeEntry = (value, commit = false) => {
+    const digits = String(value ?? '').replace(/\D/g, '').slice(0, 4);
+    let hour = digits.slice(0, 2);
+    let minute = digits.slice(2, 4);
+    if (commit) {
+        const parsedHour = Number.parseInt(hour, 10);
+        const parsedMinute = Number.parseInt(minute, 10);
+        hour = hour && Number.isInteger(parsedHour) && parsedHour >= 1 && parsedHour <= 12
+            ? String(parsedHour).padStart(2, '0')
+            : '';
+        minute = minute && Number.isInteger(parsedMinute) && parsedMinute >= 0 && parsedMinute <= 59
+            ? String(parsedMinute).padStart(2, '0')
+            : '';
+    }
+    return { hour, minute, value: formatPsychotherapyTimeEntry(hour, minute) };
 };
 
 export const getClientPhysicalLocations = client => {

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.19</title>
+    <title>SmartEMR v4.0.20</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -2432,6 +2432,17 @@
         }
         .soap-support-block[data-soap-section-key="sessionInformation"] {
             container-type: inline-size;
+            --soap-session-label-width: 110px;
+        }
+        .soap-support-block[data-soap-section-key="sessionInformation"] > .soap-support-header {
+            min-height: 32px;
+            padding: 4px 8px;
+            font-size: 0.9rem;
+        }
+        .soap-support-block[data-soap-section-key="sessionInformation"] .soap-icon-btn {
+            width: 27px;
+            height: 24px;
+            padding: 2px;
         }
         .soap-support-header {
             background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
@@ -2458,60 +2469,68 @@
             border-radius: 0;
             border: none;
         }
+        .soap-session-information-items {
+            display: grid;
+            gap: 4px;
+            padding: 6px 8px 8px;
+            background: var(--panel-bg);
+        }
+        .soap-session-info-item {
+            display: grid;
+            grid-template-columns: var(--soap-session-label-width) minmax(0, 1fr);
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            padding: 0;
+            border: 0;
+        }
+        .soap-session-info-label {
+            min-width: 0;
+            color: var(--text-color-primary);
+            font-size: 0.84rem;
+            font-weight: 550;
+            line-height: 1.15;
+        }
+        .soap-session-information-items .setting-input:not([type="checkbox"]) {
+            box-sizing: border-box;
+            min-width: 0;
+            height: 28px;
+            min-height: 28px;
+            padding: 3px 7px;
+            font-size: 0.82rem;
+            line-height: 1.2;
+        }
         .soap-session-time-fields {
             display: flex;
             align-items: center;
-            gap: 5px;
+            gap: 4px;
             min-width: 0;
         }
-        .soap-session-time-part {
-            width: 54px;
+        .soap-session-time-entry {
+            width: 96px;
+            min-width: 90px !important;
+            max-width: 100%;
+            flex: 0 0 96px;
             text-align: center;
+            font-variant-numeric: tabular-nums;
         }
         .soap-session-period {
-            width: 68px;
+            width: 70px;
+            min-width: 65px !important;
+            flex: 0 0 70px;
+        }
+        .soap-session-duration-input {
+            width: 96px;
+            max-width: 100%;
+            font-variant-numeric: tabular-nums;
         }
         .soap-session-none-toggle {
             display: inline-flex;
             align-items: center;
             gap: 5px;
-            padding: 0;
             color: var(--text-color-primary);
             font-size: 0.82rem;
             white-space: nowrap;
-        }
-        .soap-session-information-items {
-            display: flex;
-            flex-direction: column;
-            gap: 0;
-            padding: 4px 12px 8px;
-            background: var(--panel-bg);
-        }
-        .soap-session-info-item {
-            min-width: 0;
-            display: grid;
-            grid-template-columns: minmax(170px, 28%) minmax(0, 1fr);
-            align-items: center;
-            gap: 12px;
-            padding: 7px 0;
-            border-bottom: 1px solid var(--panel-border);
-        }
-        .soap-session-info-item--inline {
-            grid-template-columns: minmax(140px, 28%) minmax(0, 1fr);
-            gap: 8px;
-        }
-        .soap-session-info-item--inline > .setting-input,
-        .soap-session-info-item--inline > select.setting-input {
-            width: 100%;
-            justify-self: end;
-        }
-        .soap-session-info-item:last-child {
-            border-bottom: none;
-        }
-        .soap-session-info-label {
-            color: var(--text-color-primary);
-            font-size: 0.92rem;
-            font-weight: 650;
         }
         .soap-session-participants-controls {
             display: flex;
@@ -2520,97 +2539,32 @@
             min-width: 0;
         }
         .soap-session-participants-controls .setting-input { flex: 1 1 auto; }
-        .soap-session-time-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 10px;
-            min-width: 0;
-        }
-        .soap-session-time-control {
-            display: grid;
-            gap: 4px;
-            min-width: 0;
-        }
-        .soap-session-time-control > span {
-            color: var(--text-color-secondary);
-            font-size: 0.78rem;
-            font-weight: 600;
-        }
-        .soap-session-time-control:last-child {
-            grid-column: 1 / -1;
-            grid-template-columns: minmax(0, 1fr) minmax(100px, 190px);
-            align-items: center;
-        }
         .soap-session-physical-location-custom {
             display: grid;
-            gap: 6px;
-            margin-top: 6px;
+            gap: 4px;
+            margin-top: 4px;
             grid-column: 2;
+            min-width: 0;
         }
         #soapServiceTypeCptCustom { grid-column: 2; }
-        @media (max-width: 760px) {
-            .soap-session-info-item { grid-template-columns: 1fr; gap: 5px; }
-            .soap-session-info-item--inline {
-                grid-template-columns: minmax(104px, 32%) minmax(0, 1fr);
-                gap: 8px;
-            }
-            .soap-session-information-items { padding-inline: 8px; }
-            .soap-session-time-grid { gap: 5px; }
-            .soap-session-time-part { width: 34px; flex: 1 1 0; min-width: 0; }
-            .soap-session-period { width: 50px; flex: 0 0 50px; }
-            .soap-session-time-control:last-child { grid-template-columns: minmax(0, 1fr) minmax(90px, 150px); }
-            .soap-session-physical-location-custom,
-            #soapServiceTypeCptCustom { grid-column: 2; }
+        @container (max-width: 340px) {
+            .soap-session-information-items { --soap-session-label-width: 92px; }
+            .soap-session-time-entry { width: 90px; min-width: 86px !important; flex-basis: 90px; }
+            .soap-session-period { width: 66px; min-width: 62px !important; flex-basis: 66px; }
+            .soap-session-info-item { gap: 6px; }
         }
-        @media (max-width: 420px) {
-            .soap-session-information-items { padding-inline: 7px; }
-            .soap-session-info-label { font-size: 0.86rem; }
-            .soap-session-time-grid { gap: 4px; }
-            .soap-session-time-fields { gap: 2px; }
-            .soap-session-time-part { width: 28px; font-size: 0.82rem; padding-inline: 2px; }
-            .soap-session-period { width: 46px; flex-basis: 46px; font-size: 0.8rem; padding-inline: 2px; }
-            .soap-session-time-control:last-child { grid-template-columns: minmax(0, 1fr) minmax(80px, 125px); }
+        @container (max-width: 285px) {
+            .soap-session-information-items { --soap-session-label-width: 78px; }
+            .soap-session-time-entry { width: 82px; min-width: 78px !important; flex-basis: 82px; }
+            .soap-session-period { width: 62px; min-width: 58px !important; flex-basis: 62px; }
+            .soap-session-info-label { font-size: 0.78rem; }
         }
-        @container (max-width: 760px) {
-            .soap-session-information-items { padding-inline: 10px; }
-            .soap-session-info-item,
-            .soap-session-info-item--inline {
-                grid-template-columns: minmax(0, 1fr);
-                align-items: stretch;
-                gap: 5px;
-            }
-            .soap-session-info-item--inline > .setting-input,
-            .soap-session-info-item--inline > select.setting-input,
-            .soap-session-info-item > .setting-input:not(.soap-session-copy-value) {
-                width: 100%;
-                min-width: 0;
-                justify-self: stretch;
-            }
-            .soap-session-participants-controls {
-                width: 100%;
-                flex-wrap: wrap;
-            }
-            .soap-session-participants-controls .setting-input {
-                min-width: 0;
-                flex: 1 1 160px;
-            }
-            .soap-session-time-summary { grid-template-columns: minmax(0, 1fr); }
-            .soap-session-time-grid {
-                grid-template-columns: minmax(0, 1fr);
-                gap: 8px;
-            }
-            .soap-session-time-control:last-child {
-                grid-column: auto;
-                grid-template-columns: minmax(0, 1fr);
-            }
-            .soap-session-time-fields { max-width: 340px; }
-            .soap-session-time-part { width: 54px; flex: 0 1 54px; min-width: 44px; }
-            .soap-session-period { width: 64px; flex: 0 0 64px; }
-            .soap-session-physical-location-custom,
-            #soapServiceTypeCptCustom {
-                grid-column: 1;
-                width: 100%;
-            }
+        @container (max-width: 250px) {
+            .soap-session-information-items { --soap-session-label-width: 70px; }
+            .soap-session-time-entry { width: 78px; min-width: 74px !important; flex-basis: 78px; }
+            .soap-session-period { width: 58px; min-width: 56px !important; flex-basis: 58px; }
+            .soap-session-info-item { gap: 4px; }
+            .soap-session-info-label { font-size: 0.72rem; }
         }
         .soap-session-copy-value {
             display: none;
@@ -5325,8 +5279,11 @@
             SOAP_SESSION_INFORMATION_FIELDS,
             SOAP_SESSION_INFORMATION_LEGACY_SECTION_TO_FIELD,
             formatSoapSessionInformation,
+            formatSoapDateForDocumentation,
+            formatPsychotherapyTimeEntry,
             getClientPhysicalLocations,
             normalizeSoapSessionInformationInclusion,
+            parsePsychotherapyTimeEntry,
             resolveSoapPhysicalLocation
         } from './src/soap-session-information.js';
         import {
@@ -11738,16 +11695,17 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             const getSoapSessionInformationValues = (client, appointment) => {
                 const sessionFields = getSoapSessionFields(appointment);
                 const minutes = getPsychotherapyMinutes(sessionFields);
+                const serviceTypeCpt = String(sessionFields.serviceTypeCpt || '');
                 return {
                     client: client?.name || '',
                     additionalParticipants: sessionFields.participantsNone ? 'None' : sessionFields.participants,
-                    dateOfService: formatPlanDate(getAppointmentDateInputValue(appointment?.date)),
+                    dateOfService: formatSoapDateForDocumentation(formatPlanDate(getAppointmentDateInputValue(appointment?.date))),
                     psychotherapyStartTime: formatPsychotherapyTime(sessionFields.startHour, sessionFields.startMinute, sessionFields.startPeriod),
                     psychotherapyEndTime: formatPsychotherapyTime(sessionFields.endHour, sessionFields.endMinute, sessionFields.endPeriod),
                     actualPsychotherapyMinutes: minutes === null ? '' : `${minutes} minutes`,
                     modality: sessionFields.modality === 'in-person' ? 'In-person' : 'Telehealth',
                     clientPhysicalLocation: resolveSoapPhysicalLocation(client, sessionFields).text,
-                    serviceTypeCpt: sessionFields.serviceTypeCpt
+                    serviceTypeCpt: SERVICE_TYPE_CPT_OPTIONS.find(option => option.value === serviceTypeCpt)?.label || serviceTypeCpt
                 };
             };
             const getCompleteSoapNoteCopyValues = (client, appointment) => {
@@ -12399,84 +12357,75 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         </div>
                         <div id="soapSessionInformationFields" class="soap-session-information-items"${sessionInformationCollapsed ? ' hidden' : ''}>
                             <div class="soap-session-info-item soap-session-info-item--inline">
-                                <label class="soap-session-info-label" for="soapSessionClient">Client</label>
-                                <input id="soapSessionClient" class="setting-input" type="text" readonly value="${escapeGoalDraftHtml(client.name || '')}">
+                                <label class="soap-session-info-label" for="soapSessionClient" aria-label="Client" title="Client">Client</label>
+                                <input id="soapSessionClient" class="setting-input" type="text" readonly value="${escapeGoalDraftHtml(client.name || '')}" aria-label="Client" title="Client">
                             </div>
                             <div class="soap-session-info-item soap-session-info-item--inline">
-                                <span class="soap-session-info-label">Add'l Ptcpt</span>
+                                <span class="soap-session-info-label" aria-label="Additional Participants" title="Additional Participants">Add'l Ptcpt</span>
                                 <div class="soap-session-participants-controls">
-                                    <label class="soap-session-none-toggle"><input class="soap-session-field" data-session-field="participantsNone" type="checkbox" ${soapSessionFields.participantsNone ? 'checked' : ''}> None</label>
-                                    <input class="setting-input soap-session-field soap-participants-input${soapSessionFields.participantsNone ? ' hidden' : ''}" data-session-field="participants" type="text" value="${escapeGoalDraftHtml(soapSessionFields.participants || '')}" placeholder="Names, roles, or interruptions" aria-label="Additional participants or interruptions" ${soapSessionFields.participantsNone ? 'disabled' : ''}>
+                                    <label class="soap-session-none-toggle" title="Additional Participants"><input class="soap-session-field" data-session-field="participantsNone" type="checkbox" aria-label="Additional Participants: None" title="Additional Participants" ${soapSessionFields.participantsNone ? 'checked' : ''}> None</label>
+                                    <input class="setting-input soap-session-field soap-participants-input${soapSessionFields.participantsNone ? ' hidden' : ''}" data-session-field="participants" type="text" value="${escapeGoalDraftHtml(soapSessionFields.participants || '')}" placeholder="Names, roles, or interruptions" aria-label="Additional Participants" title="Additional Participants" ${soapSessionFields.participantsNone ? 'disabled' : ''}>
                                 </div>
                                 <input id="soapAdditionalParticipantsCopy" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(additionalParticipantsText)}">
                             </div>
                             <div class="soap-session-info-item soap-session-info-item--inline">
-                                <label class="soap-session-info-label" for="soapDateOfService">Date of Service</label>
-                                <input id="soapDateOfService" class="setting-input" type="text" readonly value="${escapeGoalDraftHtml(serviceDateText)}">
+                                <label class="soap-session-info-label" for="soapDateOfService" aria-label="Date of Service" title="Date of Service">Service Date</label>
+                                <input id="soapDateOfService" class="setting-input" type="text" readonly value="${escapeGoalDraftHtml(serviceDateText)}" aria-label="Date of Service" title="Date of Service">
                             </div>
-                            <div class="soap-session-info-item soap-session-time-summary">
-                                <span class="soap-session-info-label">Psychotherapy Times</span>
-                                <div class="soap-session-time-grid">
-                                    <label class="soap-session-time-control">
-                                        <span>Start Time</span>
-                                        <div class="soap-session-time-fields">
-                                            <input class="setting-input soap-session-field soap-session-time-part" data-session-field="startHour" type="text" inputmode="numeric" maxlength="2" placeholder="HH" value="${escapeGoalDraftHtml(soapSessionFields.startHour || '')}" aria-label="Psychotherapy start hour">
-                                            <span>:</span>
-                                            <input class="setting-input soap-session-field soap-session-time-part" data-session-field="startMinute" type="text" inputmode="numeric" maxlength="2" placeholder="MM" value="${escapeGoalDraftHtml(soapSessionFields.startMinute || '')}" aria-label="Psychotherapy start minute">
-                                            <select class="setting-input soap-session-field soap-session-period" data-session-field="startPeriod" aria-label="Psychotherapy start AM or PM">
-                                                <option value="AM" ${soapSessionFields.startPeriod === 'AM' ? 'selected' : ''}>AM</option>
-                                                <option value="PM" ${soapSessionFields.startPeriod === 'PM' ? 'selected' : ''}>PM</option>
-                                            </select>
-                                        </div>
-                                    </label>
-                                    <label class="soap-session-time-control">
-                                        <span>End Time</span>
-                                        <div class="soap-session-time-fields">
-                                            <input class="setting-input soap-session-field soap-session-time-part" data-session-field="endHour" type="text" inputmode="numeric" maxlength="2" placeholder="HH" value="${escapeGoalDraftHtml(soapSessionFields.endHour || '')}" aria-label="Psychotherapy end hour">
-                                            <span>:</span>
-                                            <input class="setting-input soap-session-field soap-session-time-part" data-session-field="endMinute" type="text" inputmode="numeric" maxlength="2" placeholder="MM" value="${escapeGoalDraftHtml(soapSessionFields.endMinute || '')}" aria-label="Psychotherapy end minute">
-                                            <select class="setting-input soap-session-field soap-session-period" data-session-field="endPeriod" aria-label="Psychotherapy end AM or PM">
-                                                <option value="AM" ${soapSessionFields.endPeriod === 'AM' ? 'selected' : ''}>AM</option>
-                                                <option value="PM" ${soapSessionFields.endPeriod === 'PM' ? 'selected' : ''}>PM</option>
-                                            </select>
-                                        </div>
-                                    </label>
-                                    <label class="soap-session-time-control">
-                                        <span>Actual Time of Psychotherapy</span>
-                                        <input id="soapActualPsychotherapyMinutes" class="setting-input" type="text" readonly value="${psychotherapyMinutes === null ? '' : `${psychotherapyMinutes} minutes`}">
-                                    </label>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="soapPsychotherapyStartTimeInput" aria-label="Psychotherapy Start Time" title="Psychotherapy Start Time">Start Time</label>
+                                <div class="soap-session-time-fields">
+                                    <input id="soapPsychotherapyStartTimeInput" class="setting-input soap-session-field soap-session-time-entry" data-session-field="startHour" data-session-time-input="start" type="text" inputmode="numeric" maxlength="5" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(soapSessionFields.startHour, soapSessionFields.startMinute))}" aria-label="Psychotherapy Start Time" title="Psychotherapy Start Time">
+                                    <select class="setting-input soap-session-field soap-session-period" data-session-field="startPeriod" aria-label="Psychotherapy Start Time AM/PM" title="Psychotherapy Start Time">
+                                        <option value="AM" ${soapSessionFields.startPeriod === 'AM' ? 'selected' : ''}>AM</option>
+                                        <option value="PM" ${soapSessionFields.startPeriod === 'PM' ? 'selected' : ''}>PM</option>
+                                    </select>
                                 </div>
                                 <input id="soapPsychotherapyStartTime" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(startTimeText)}">
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="soapPsychotherapyEndTimeInput" aria-label="Psychotherapy End Time" title="Psychotherapy End Time">End Time</label>
+                                <div class="soap-session-time-fields">
+                                    <input id="soapPsychotherapyEndTimeInput" class="setting-input soap-session-field soap-session-time-entry" data-session-field="endHour" data-session-time-input="end" type="text" inputmode="numeric" maxlength="5" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(soapSessionFields.endHour, soapSessionFields.endMinute))}" aria-label="Psychotherapy End Time" title="Psychotherapy End Time">
+                                    <select class="setting-input soap-session-field soap-session-period" data-session-field="endPeriod" aria-label="Psychotherapy End Time AM/PM" title="Psychotherapy End Time">
+                                        <option value="AM" ${soapSessionFields.endPeriod === 'AM' ? 'selected' : ''}>AM</option>
+                                        <option value="PM" ${soapSessionFields.endPeriod === 'PM' ? 'selected' : ''}>PM</option>
+                                    </select>
+                                </div>
                                 <input id="soapPsychotherapyEndTime" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(endTimeText)}">
                             </div>
                             <div class="soap-session-info-item soap-session-info-item--inline">
-                                <label class="soap-session-info-label" for="soapSessionModality">Modality</label>
-                                <select id="soapSessionModality" class="setting-input soap-session-field" data-session-field="modality" aria-label="Modality">
+                                <label class="soap-session-info-label" for="soapActualPsychotherapyMinutes" aria-label="Actual Time of Psychotherapy" title="Actual Time of Psychotherapy">Duration</label>
+                                <input id="soapActualPsychotherapyMinutes" class="setting-input soap-session-duration-input" type="text" readonly value="${psychotherapyMinutes === null ? '' : `${psychotherapyMinutes} minutes`}" aria-label="Actual Time of Psychotherapy" title="Actual Time of Psychotherapy">
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="soapSessionModality" aria-label="Modality" title="Modality">Modality</label>
+                                <select id="soapSessionModality" class="setting-input soap-session-field" data-session-field="modality" aria-label="Modality" title="Modality">
                                     <option value="telehealth" ${soapSessionFields.modality === 'telehealth' ? 'selected' : ''}>Telehealth</option>
                                     <option value="in-person" ${soapSessionFields.modality === 'in-person' ? 'selected' : ''}>In-person</option>
                                 </select>
                             </div>
                             <div class="soap-session-info-item soap-session-info-item--inline">
-                                <label class="soap-session-info-label" for="soapPhysicalLocationId">Ct's Location</label>
-                                <select id="soapPhysicalLocationId" class="setting-input soap-session-field" data-session-field="clientPhysicalLocationId" aria-label="Client physical location">
+                                <label class="soap-session-info-label" for="soapPhysicalLocationId" aria-label="Client's Location" title="Client's Location">Ct's Location</label>
+                                <select id="soapPhysicalLocationId" class="setting-input soap-session-field" data-session-field="clientPhysicalLocationId" aria-label="Client's Location" title="Client's Location">
                                     <option value="" ${clientPhysicalLocation.id ? '' : 'selected'}>Select a saved location</option>
                                     ${clientPhysicalLocations.map(location => `<option value="${escapeGoalDraftHtml(location.id)}" ${clientPhysicalLocation.id === location.id ? 'selected' : ''}>${escapeGoalDraftHtml(`${location.label}: ${location.address}`)}</option>`).join('')}
                                     <option value="custom" ${clientPhysicalLocation.id === 'custom' ? 'selected' : ''}>Travel / Other (manual override)</option>
                                 </select>
                                 <div id="soapPhysicalLocationCustomFields" class="soap-session-physical-location-custom${clientPhysicalLocation.id === 'custom' ? '' : ' hidden'}">
-                                    <input class="setting-input soap-session-field" data-session-field="clientPhysicalLocationName" type="text" value="${escapeGoalDraftHtml(clientPhysicalLocation.id === 'custom' ? clientPhysicalLocation.label : '')}" placeholder="Location name (e.g., Travel)" aria-label="Manual location name">
-                                    <input class="setting-input soap-session-field" data-session-field="clientPhysicalLocationAddress" type="text" value="${escapeGoalDraftHtml(clientPhysicalLocation.id === 'custom' ? clientPhysicalLocation.address : '')}" placeholder="Address" aria-label="Manual location address">
+                                    <input class="setting-input soap-session-field" data-session-field="clientPhysicalLocationName" type="text" value="${escapeGoalDraftHtml(clientPhysicalLocation.id === 'custom' ? clientPhysicalLocation.label : '')}" placeholder="Location name (e.g., Travel)" aria-label="Client's Location: location name" title="Client's Location">
+                                    <input class="setting-input soap-session-field" data-session-field="clientPhysicalLocationAddress" type="text" value="${escapeGoalDraftHtml(clientPhysicalLocation.id === 'custom' ? clientPhysicalLocation.address : '')}" placeholder="Address" aria-label="Client's Location: address" title="Client's Location">
                                 </div>
                                 <input id="soapClientPhysicalLocation" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(clientPhysicalLocation.text)}">
                             </div>
                             <div class="soap-session-info-item soap-session-info-item--inline">
-                                <label class="soap-session-info-label" for="soapServiceTypeCptCode">CPT</label>
-                                <select id="soapServiceTypeCptCode" class="setting-input soap-session-field" data-session-field="serviceTypeCptCode" aria-label="Service Type / CPT Code">
+                                <label class="soap-session-info-label" for="soapServiceTypeCptCode" aria-label="CPT Code" title="CPT Code">CPT</label>
+                                <select id="soapServiceTypeCptCode" class="setting-input soap-session-field" data-session-field="serviceTypeCptCode" aria-label="CPT Code" title="CPT Code">
                                     <option value="" ${serviceTypeCptSelection.selection ? '' : 'selected'}>Select a service / CPT code</option>
                                     ${SERVICE_TYPE_CPT_OPTIONS.map(option => `<option value="${escapeGoalDraftHtml(option.value)}" ${serviceTypeCptSelection.selection === option.value ? 'selected' : ''}>${escapeGoalDraftHtml(option.label)}</option>`).join('')}
                                     <option value="${CUSTOM_SERVICE_TYPE_CPT_VALUE}" ${serviceTypeCptSelection.selection === CUSTOM_SERVICE_TYPE_CPT_VALUE ? 'selected' : ''}>Other / custom code</option>
                                 </select>
-                                <input id="soapServiceTypeCptCustom" class="setting-input soap-session-field${serviceTypeCptSelection.selection === CUSTOM_SERVICE_TYPE_CPT_VALUE ? '' : ' hidden'}" data-session-field="serviceTypeCptCustom" type="text" value="${escapeGoalDraftHtml(serviceTypeCptSelection.customValue)}" placeholder="Enter a service type or CPT code" aria-label="Custom service type or CPT code">
+                                <input id="soapServiceTypeCptCustom" class="setting-input soap-session-field${serviceTypeCptSelection.selection === CUSTOM_SERVICE_TYPE_CPT_VALUE ? '' : ' hidden'}" data-session-field="serviceTypeCptCustom" type="text" value="${escapeGoalDraftHtml(serviceTypeCptSelection.customValue)}" placeholder="Enter a service type or CPT code" aria-label="CPT Code" title="CPT Code">
                                 <input id="soapServiceTypeCpt" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(serviceTypeCptValue)}">
                             </div>
                         </div>
@@ -14375,7 +14324,20 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const fieldKey = input.dataset.sessionField;
                 if (!fieldKey) return;
 
-                if (fieldKey === 'participantsNone') {
+                const combinedTimePart = input.dataset.sessionTimeInput;
+                if (combinedTimePart === 'start' || combinedTimePart === 'end') {
+                    const cursor = input.selectionStart;
+                    const digitsBeforeCursor = String(input.value || '').slice(0, cursor ?? input.value.length).replace(/\D/g, '').length;
+                    const parsedTime = parsePsychotherapyTimeEntry(input.value, eventType === 'change');
+                    input.value = parsedTime.value;
+                    fields[`${combinedTimePart}Hour`] = parsedTime.hour;
+                    fields[`${combinedTimePart}Minute`] = parsedTime.minute;
+                    if (eventType === 'input' && Number.isInteger(cursor) && typeof input.setSelectionRange === 'function') {
+                        const formattedCursor = Math.min(input.value.length, digitsBeforeCursor + (digitsBeforeCursor > 2 ? 1 : 0));
+                        input.setSelectionRange(formattedCursor, formattedCursor);
+                    }
+                    updateDefaultEndPeriod(fields);
+                } else if (fieldKey === 'participantsNone') {
                     fields.participantsNone = input.checked;
                     const participantsInput = soapContentEl.querySelector('.soap-participants-input');
                     if (participantsInput) {
