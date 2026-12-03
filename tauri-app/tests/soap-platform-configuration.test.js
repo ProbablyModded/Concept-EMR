@@ -103,6 +103,8 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /const interventionsEnabled = isSoapPlatformSectionEnabled\(client, 'interventions'\)/);
         assert.match(html, /const fetchSupportFieldsFromAI = async \(client, appointment, requestedFields/);
         assert.match(html, /Do not write or return fields that were not requested/);
+        assert.match(html, /result\.missingFields = \[\.\.\.requested\]/);
+        assert.match(html, /supportFields\.missingFields\?\.includes\(fieldKey\)/);
         assert.match(html, /Interventions and Purpose, use the completed Objective section and the exact interventions identified from it/);
         assert.match(html, /Interventions identified from the organized Objective section \(use these names only\)/);
         for (const fieldKey of ['symptoms', 'functionalImpact', 'rulaInterventions', 'response', 'progressTowardGoals']) {
@@ -112,6 +114,9 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /const SOAP_RULA_TREATMENT_APPROACHES = \[/);
         assert.match(html, /const SOAP_RULA_SPECIFIC_INTERVENTIONS = \[/);
         assert.match(html, /type === 'response' \? 'Suggested Response:'/);
+        assert.match(html, /type === 'o' \? 'Add to Objective' : 'Accept'/);
+        assert.match(html, /Approve &amp; Generate/);
+        assert.match(html, /No session-supported content was returned\. Use Refresh to try again or enter text manually\./);
         assert.match(html, /ensureSoapSupportFieldReviewState\(appointment\)\.response = true/);
     });
 

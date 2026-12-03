@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds configurable Symptoms, Functional Impact, RULA Interventions, Response, and Progress Toward Goals sections after Objective approval. Symptom and intervention selections use the supplied taxonomies, Response requires clinician approval, and each generated field can be refreshed individually.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} improves generation of Functional Impact, Response, and Progress Toward Goals from documented session evidence, preserves partial AI results, and explains when a field has no supported content. Objective suggestion actions now distinguish adding a suggestion from approving the Objective and generating its sections. Session Information stacks into readable rows when the SOAP column is narrow.
 
             Existing notes retain their saved content and section layouts.
           releaseDraft: true

@@ -41,5 +41,7 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /filter\(key => key !== 'auditCheck'\)/);
         assert.match(html, /createNormalMentalStatusExam/);
         assert.match(html, /areSoapSessionInformationValuesComplete\(/);
+        assert.match(html, /const objectiveIndex = legacyKeys\.indexOf\('o'\);\s*legacyKeys\.splice\(objectiveIndex \+ 1, 0, 'mentalStatusExam'\);/);
+        assert.doesNotMatch(html, /legacyKeys\.push\('mentalStatusExam'\)/);
     });
 }
