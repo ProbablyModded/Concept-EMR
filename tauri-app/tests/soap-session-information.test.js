@@ -137,6 +137,11 @@ for (const path of ['../index.html', '../src/index.html']) {
         assert.doesNotMatch(sessionSection, /Additional Participants \/ Interruptions/);
         assert.match(sessionSection, /soap-session-time-summary/);
         assert.match(html, /\.soap-session-time-grid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+        assert.match(html, /\.soap-support-block\[data-soap-section-key="sessionInformation"\]\s*\{[^}]*container-type:\s*inline-size/);
+        const narrowSessionLayout = html.match(/@container \(max-width: 760px\)\s*\{([\s\S]*?)\n        \}/)?.[1] || '';
+        assert.match(narrowSessionLayout, /\.soap-session-info-item--inline[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
+        assert.match(narrowSessionLayout, /\.soap-session-time-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+        assert.match(narrowSessionLayout, /\.soap-session-time-control:last-child\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
         assert.match(html, /#soapContent\s*\{[^}]*gap:\s*12px/);
         assert.match(html, /#soapContent\s*> \.soap-section,[\s\S]*?#soapContent\s*> \.soap-support-block\s*\{\s*margin:\s*0/);
         assert.doesNotMatch(html, /\.soap-support-block\s*\{[^}]*border:\s*1px solid #0f766e/);

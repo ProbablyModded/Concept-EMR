@@ -51,10 +51,17 @@ for (const path of ['index.html', 'src/index.html']) {
             'generateInterventionsBtn',
             'refreshDiagnosticSupportBtn',
             'refreshMedicalNecessityBtn',
-            'refreshInterventionsAndPurposeBtn'
+            'refreshInterventionsAndPurposeBtn',
+            'refreshSymptomsBtn',
+            'refreshFunctionalImpactBtn',
+            'refreshRulaInterventionsBtn',
+            'refreshResponseBtn',
+            'refreshProgressTowardGoalsBtn'
         ]) {
             assert.match(bindings, new RegExp(`bindSoapRefreshAction\\('${buttonId}'`));
         }
+        assert.match(html, /if \(!String\(supportFields\[fieldKey\] \|\| ''\)\.trim\(\)\)\s*\{\s*ensureSoapSupportFieldReviewState\(appointment\)\[fieldKey\] = true/);
+        assert.match(html, /No session-supported content was returned\. Use Refresh to try again or enter text manually\./);
         assert.match(html, /const blockMessage = getObjectiveSupportRefreshBlockMessage\(appointment\)/);
     });
 }
