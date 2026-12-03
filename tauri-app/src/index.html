@@ -11884,6 +11884,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const client = target ? findClient(target.clientId) : null;
                 const appointment = client && target ? findAppointment(client, target.appointmentId) : null;
                 if (!appointment) return;
+                // Lock the note to the client's current EHR layout before the first
+                // saved field makes this appointment look like a legacy note.
+                captureSoapPlatformSnapshot(appointment, client);
                 const exam = Object.fromEntries(MENTAL_STATUS_EXAM_FIELDS.map(field => [
                     field.key,
                     String(document.querySelector(`[data-mse-field="${field.key}"]`)?.value || '')

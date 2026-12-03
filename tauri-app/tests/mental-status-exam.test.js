@@ -43,5 +43,6 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /areSoapSessionInformationValuesComplete\(/);
         assert.match(html, /const objectiveIndex = legacyKeys\.indexOf\('o'\);\s*legacyKeys\.splice\(objectiveIndex \+ 1, 0, 'mentalStatusExam'\);/);
         assert.doesNotMatch(html, /legacyKeys\.push\('mentalStatusExam'\)/);
+        assert.match(html, /const saveMentalStatusExam = \(\) => \{[\s\S]*?captureSoapPlatformSnapshot\(appointment, client\);[\s\S]*?appointment\.soap\.mentalStatusExam = exam;/);
     });
 }
