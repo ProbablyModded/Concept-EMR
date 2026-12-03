@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.20</title>
+    <title>SmartEMR v4.0.21</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -1255,6 +1255,35 @@
         }
         .session-section .panel-header {
              background: linear-gradient(135deg, #16a085 0%, #138d75 100%);
+        }
+        .session-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex: 0 0 auto;
+        }
+        .session-header-icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            min-width: 32px;
+            height: 32px;
+            padding: 0;
+            margin: 0;
+            line-height: 1;
+        }
+        .session-header-instructions-btn {
+            font-size: 18px;
+        }
+        .session-header-generate-btn svg {
+            width: 19px;
+            height: 19px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
         }
         .session-section .panel-content {
             display: flex;
@@ -4244,8 +4273,12 @@
                  <div id="sessionInfoWrapper" class="session-section" style="flex-basis: 50%;">
                      <div class="panel-header">
                          <span>Session Information</span>
-                         <button id="customInstructionsBtn" class="btn" style="padding: 4px 8px; font-size: 0.8rem; margin-right: 8px;" title="Add custom AI instructions for this note">⚙️ Instructions</button>
-                         <button id="generateNoteBtn" class="btn" style="padding: 4px 8px; font-size: 0.8rem;" disabled>Generate Note</button>
+                        <div class="session-header-actions">
+                            <button id="customInstructionsBtn" type="button" class="btn session-header-icon-btn session-header-instructions-btn" title="Custom AI Instructions" aria-label="Custom AI Instructions">⚙️</button>
+                            <button id="generateNoteBtn" type="button" class="btn session-header-icon-btn session-header-generate-btn" title="Generate Note" aria-label="Generate Note" disabled>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>
+                            </button>
+                        </div>
                      </div>
                      <div class="panel-content">
                          <div id="regularSessionFields">
@@ -5727,7 +5760,10 @@
                     || isObjectiveOrganizationInFlight({ clientId: client.id, appointmentId: appointment.id })
                     || isObjectiveReviewPreparationInFlight({ clientId: client.id, appointmentId: appointment.id })));
                 generateNoteBtn.disabled = !appointment || !hasAppointmentGenerationInput(appointment) || isBusy;
-                generateNoteBtn.textContent = isGenerating ? 'Generating...' : isBusy ? 'Processing...' : 'Generate Note';
+                const actionLabel = isGenerating ? 'Generating Note...' : isBusy ? 'Processing...' : 'Generate Note';
+                generateNoteBtn.title = actionLabel;
+                generateNoteBtn.setAttribute('aria-label', actionLabel);
+                generateNoteBtn.setAttribute('aria-busy', String(isBusy));
             };
             let recordViewClearedForSelectedClient = false;
             let appointmentDateManualOverride = null;
