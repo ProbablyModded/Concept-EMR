@@ -72,9 +72,9 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} improves generation of Functional Impact, Response, and Progress Toward Goals from documented session evidence, preserves partial AI results, and explains when a field has no supported content. Objective suggestion actions now distinguish adding a suggestion from approving the Objective and generating its sections. Session Information stacks into readable rows when the SOAP column is narrow.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} redesigns Session Information as a compact two-column panel. Start and end times use a single HH:MM field with a separate AM/PM selector; duration updates automatically. Copy output keeps full documentation labels, complete field values, zero-padded service dates, and CPT descriptions.
 
-            Existing notes retain their saved content and section layouts.
+            Existing note data and Session Information options are preserved.
           releaseDraft: true
           prerelease: false
 
