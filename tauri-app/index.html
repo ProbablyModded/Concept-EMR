@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.21</title>
+    <title>SmartEMR v4.0.22</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -2598,46 +2598,25 @@
         .soap-session-copy-value {
             display: none;
         }
-        .soap-treatment-plan-items {
-            display: grid;
-            gap: 8px;
-            padding: 10px;
-            border-top: 1px solid var(--panel-border);
-            background: var(--panel-bg);
-        }
-        .soap-treatment-plan-goal {
-            border: 1px solid var(--panel-border);
-            border-radius: 6px;
-            padding: 8px 10px;
-            background: var(--input-bg);
-        }
-        .soap-treatment-plan-item-header,
-        .soap-treatment-plan-objective {
+        .soap-treatment-plan-copy-tools {
             display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 8px;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px 8px;
         }
-        .soap-treatment-plan-item-header {
-            font-weight: 700;
+        .soap-treatment-plan-copy-tools label {
+            flex: 0 0 auto;
+            font-size: 0.78rem;
+            font-weight: 600;
         }
-        .soap-treatment-plan-objectives {
-            display: grid;
-            gap: 5px;
-            margin-top: 7px;
-            padding-left: 14px;
-        }
-        .soap-treatment-plan-objective-text {
+        .soap-treatment-plan-copy-tools select {
             flex: 1 1 auto;
             min-width: 0;
-            line-height: 1.35;
+            padding: 5px 7px;
+            font-size: 0.82rem;
         }
-        .soap-treatment-plan-objective-text::before {
-            content: '• ';
-        }
-        .soap-treatment-plan-copy-btn {
+        .soap-treatment-plan-copy-tools .soap-icon-btn {
             flex: 0 0 auto;
-            white-space: nowrap;
         }
 
         .suggestion-box {
@@ -2679,6 +2658,8 @@
         .suggestion-accept { color: #27ae60; border-color: #27ae60; }
         .suggestion-accept-replace { color: #27ae60; border-color: #27ae60; }
         .suggestion-decline { color: #e74c3c; border-color: #e74c3c; }
+        .soap-treatment-goal-evidence-approve { color: #27ae60; border-color: #27ae60; }
+        .soap-treatment-goal-evidence-decline { color: #e74c3c; border-color: #e74c3c; }
 
         .objective-redundancy-review {
             margin-top: 8px;
@@ -5092,6 +5073,7 @@
                     <li>One current-session documented symptom or behavior</li>
                     <li>Its documented functional effect or a relevant active treatment goal</li>
                     <li>Why continued clinician-guided treatment is needed for that clinical need</li>
+                    <li>When a non-substance-use mental health diagnosis co-occurs with an SUD, lead with the mental health condition; include SUD only when current-session evidence supports it.</li>
                 </ul>
                 <p>Use 1-2 sentences. Avoid repeating the intervention list or details already stated elsewhere in the SOAP. Include function, risk, progress, or response only when documented.</p>
                 <div class="guide-example">
@@ -10158,17 +10140,57 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     ?? aiPayload?.interventionsAndPurpose
                     ?? aiPayload?.intervention_purpose
                     ?? '';
-                if (Array.isArray(raw)) {
-                    return raw.map(item => {
+                const normalizePurposeTerms = value => String(value ?? '')
+                    .replace(/\bthe\s+clients?\b/gi, match => match.toLowerCase().includes('clients') ? 'Cts' : 'Ct')
+                    .replace(/\bclients\b/gi, 'Cts')
+                    .replace(/\bclient\b/gi, 'Ct')
+                    .replace(/\bthe\s+clinicians?\b/gi, match => match.toLowerCase().includes('clinicians') ? 'Writers' : 'Writer')
+                    .replace(/\bclinicians\b/gi, 'Writers')
+                    .replace(/\bclinician\b/gi, 'Writer');
+                const entries = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : null);
+                if (entries) {
+                    return entries.map(item => {
                         if (item && typeof item === 'object') {
                             const intervention = String(item.intervention ?? item.name ?? item.label ?? '').trim();
-                            const purpose = String(item.purpose ?? item.rationale ?? item.clinical_purpose ?? '').trim();
-                            return intervention && purpose ? `• ${intervention}: ${purpose}` : String(item.text ?? '').trim();
+                            const purpose = normalizePurposeTerms(item.purpose ?? item.rationale ?? item.clinical_purpose ?? '').trim();
+                            return intervention && purpose ? `• ${intervention} - ${purpose}` : String(item.text ?? '').trim();
                         }
-                        return String(item ?? '').trim();
+                        return normalizePurposeTerms(item).trim();
                     }).filter(Boolean).join('\n');
                 }
                 return normalizeSupportValue(raw);
+            };
+
+            const normalizeTreatmentGoalProgressEvidenceFromAi = (aiPayload, progressItems, client, appointment) => {
+                const rawValue = aiPayload?.treatment_goal_progress_evidence
+                    ?? aiPayload?.treatmentGoalProgressEvidence
+                    ?? aiPayload?.goal_progress_evidence
+                    ?? [];
+                const raw = Array.isArray(rawValue)
+                    ? rawValue
+                    : Array.isArray(rawValue?.items)
+                        ? rawValue.items
+                        : rawValue && typeof rawValue === 'object' && ('item_number' in rawValue || 'itemNumber' in rawValue)
+                            ? [rawValue]
+                            : [];
+
+                const itemByNumber = new Map((Array.isArray(progressItems) ? progressItems : [])
+                    .map((item, index) => [index + 1, item]));
+                const seenItems = new Set();
+                return raw.map(entry => {
+                    if (!entry || typeof entry !== 'object') return null;
+                    const itemNumber = Number.parseInt(entry.item_number ?? entry.itemNumber ?? entry.item_index ?? entry.itemIndex, 10);
+                    const item = itemByNumber.get(itemNumber);
+                    const evidence = String(entry.supporting_evidence ?? entry.supportingEvidence ?? entry.evidence ?? entry.text ?? '').trim();
+                    if (!item || !evidence || seenItems.has(item.id)) return null;
+                    seenItems.add(item.id);
+                    return {
+                        itemId: item.id,
+                        itemType: item.type,
+                        itemText: item.text,
+                        text: normalizeCoupleCollectiveReferences(evidence, client, appointment)
+                    };
+                }).filter(suggestion => suggestion && suggestion.text.trim());
             };
 
             const normalizeMedicalNecessityFromAi = (aiPayload) => normalizeSupportValue(
@@ -10381,7 +10403,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
             const SOAP_SESSION_NOTE_PROSE_GUIDANCE = 'Clinician shorthand conversion (required): Treat all content in Session Information and its audit-proofing fields (Symptom Pattern / Severity Context, Functional Impact, Progress / Response to Treatment, and Medical Necessity Rationale) as source notes, often fragments. Convert relevant details into complete, natural, chart-ready sentences in the appropriate generated section; do not copy fragments, field labels, or label/value lists verbatim. Preserve supported facts, attribution, qualifiers, timeframes, numbers, names, pronouns, and uncertainty without adding or inferring details. Retain chart conventions such as "Ct", "Cts", and "Writer"; do not expand abbreviations or add parenthetical definitions.';
 
-            const SOAP_MEDICAL_NECESSITY_GUIDANCE = 'For Medical Necessity, write 1-2 concise sentences, ideally 25-45 words and never more than 55, as an evidence bridge. Name only the clinician-entered diagnosis or diagnoses directly relevant to today\'s documented need, preserving the diagnosis label and code as entered. Connect one current-session-supported symptom or behavior to its documented functional effect; when a functional effect is not documented, connect the session-supported need to a relevant active treatment goal. State why continued skilled clinician-guided treatment remains needed to address that documented need. Keep the session reference to one brief treatment target; do not list techniques or interventions, repeat history, copy collateral events, or recap details already documented elsewhere in the SOAP. Use impairment, risk, relapse, deterioration, benefit, response, progress, or improvement only when explicitly documented. A diagnosis or active treatment plan is context, never proof of today\'s symptoms or that a goal was addressed. A clinician-entered necessity rationale is source context, not proof of today\'s need; use it only when the current-session record supports it and restate the supported point in concise prose rather than copying it verbatim. If a link is unsupported, omit it rather than infer or pad. Use a natural form such as: "Ongoing skilled treatment remains medically necessary for [relevant diagnosis] because [session-supported symptom or behavior] continues to affect [documented function or active treatment target]. Continued clinician-guided care is needed to [supported treatment aim]."';
+            const SOAP_MEDICAL_NECESSITY_GUIDANCE = 'For Medical Necessity, write 1-2 concise sentences, ideally 25-45 words and never more than 55, as an evidence bridge. Name only clinician-entered diagnoses directly relevant to today\'s documented need, preserving labels and codes as entered. Diagnosis priority: when the diagnosis list includes both a non-substance-use mental health condition and an SUD, name the most session-relevant non-SUD mental health diagnosis first and make it the primary clinical basis for continued skilled treatment, even if substance use is more prominent in the session record. Do not focus solely on SUD or let it displace the mental health condition. Mention SUD only as a secondary diagnosis when the current session directly documents a substance-related symptom, behavior, functional effect, or treatment need; otherwise omit it. If no non-SUD mental health diagnosis is listed, use the most relevant listed diagnosis, including SUD when supported. Connect the primary mental health diagnosis only to current-session evidence or an explicitly relevant active treatment goal; never infer disorder-specific symptoms or impairment from a diagnosis alone. Connect one session-supported symptom or behavior to its documented functional effect; when a functional effect is not documented, connect the session-supported need to a relevant active treatment goal. State why continued skilled clinician-guided treatment remains needed to address that documented need. Keep the session reference to one brief treatment target; do not list techniques or interventions, repeat history, copy collateral events, or recap details already documented elsewhere in the SOAP. Use impairment, risk, relapse, deterioration, benefit, response, progress, or improvement only when explicitly documented. A diagnosis or active treatment plan is context, never proof of today\'s symptoms or that a goal was addressed. A clinician-entered necessity rationale is source context, not proof of today\'s need; use it only when the current-session record supports it and restate the supported point in concise prose rather than copying it verbatim. If a link is unsupported, omit it rather than infer or pad. Use a natural form such as: "Ongoing skilled treatment remains medically necessary for [primary mental health diagnosis] because [session-supported symptom or behavior] continues to affect [documented function or active treatment target]. Continued clinician-guided care is needed to [supported treatment aim]."';
 
             const getActiveTreatmentPlanNecessityContext = (client) => {
                 const activeGoals = Array.isArray(client?.goals)
@@ -10449,6 +10471,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             const fetchSupportFieldsFromAI = async (client, appointment, requestedFields = ['sessionFocus', 'diagnosticSupport', 'medicalNecessity']) => {
                 const requested = new Set(Array.isArray(requestedFields) ? requestedFields : []);
                 if (requested.size === 0) return {};
+                const treatmentGoalProgressEvidenceItems = requested.has('treatmentGoalProgressEvidence')
+                    ? getTreatmentGoalProgressItems(client).map(item => ({ ...item }))
+                    : [];
                 const diagnoses = getClientDiagnosisNames(client);
                 const diagnosisContext = diagnoses.length > 0
                     ? diagnoses.map((diagnosis, index) => (index + 1) + '. ' + diagnosis).join('\n')
@@ -10464,7 +10489,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     fieldInstructions.push(SOAP_MEDICAL_NECESSITY_GUIDANCE);
                 }
                 if (requested.has('interventionsAndPurpose')) {
-                    fieldInstructions.push('For Interventions and Purpose, use the completed Objective section and the exact interventions identified from it. For each identified intervention, name it and state its concise clinical purpose by connecting the documented action to the session material and a relevant active treatment goal or objective when the connection is supported. Use one short sentence per intervention, use Writer and Ct phrasing and the assigned client or member names/pronouns from Instructions, do not claim an effect or client response that is not documented, and do not add interventions that were not identified from Objective. If no intervention was identified, return "No interventions were identified in Objective."');
+                    fieldInstructions.push('For Interventions and Purpose, use the completed Objective section and the exact interventions identified from it. Return one object per identified intervention with the exact intervention name and a concise purpose phrase grounded in the documented action and session material; connect to an active goal only when the connection is explicitly supported. Keep each purpose to one short clause, ideally 8-18 words. Do not write repetitive narration such as "Writer used/facilitated..."; use a direct past-tense purpose phrase instead. Do not claim an effect or client response that is not documented, and do not add interventions that were not identified from Objective. Return interventions_and_purpose as an array of objects in this exact shape: [{"intervention":"Exact intervention name","purpose":"Brief documented purpose"}]. If no intervention was identified, return an empty array.');
                 }
                 if (requested.has('symptoms')) {
                     fieldInstructions.push('Symptoms: select only symptoms explicitly reported or clearly described in the session record. Return symptoms as an array of exact taxonomy strings, with no additions or paraphrases. Choose only supported terms and return an empty array when none are documented. Avoid duplicate terms. Allowed terms: ' + JSON.stringify(SOAP_SYMPTOM_OPTIONS) + '.');
@@ -10481,6 +10506,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 if (requested.has('progressTowardGoals')) {
                     fieldInstructions.push('Progress Toward Goals: compare concrete facts in the current-session record with the active goals and objectives supplied in context. Report a documented action, skill use, decision, or change that is relevant to a goal even when the note does not literally call it "progress." Do not infer improvement or goal attainment from the goal text, attendance, participation, or an intervention alone. Return progress_toward_goals as one concise plain-text statement with the relevant goal and its specific documented example; return an empty string only when the record contains no relevant example. Use Ct/Writer and assigned names/pronouns.');
                 }
+                if (requested.has('treatmentGoalProgressEvidence')) {
+                    fieldInstructions.push('Treatment Goal Progress Supporting Evidence: for each numbered active goal or objective with a directly documented current-session example, return one concise evidence suggestion tied to that exact item number. Use only specific reported, observed, or documented session facts; do not infer improvement, goal attainment, symptoms, functioning, or change from the treatment plan or intervention alone. Do not choose a progress rating. Keep each suggestion to one or two concise sentences, use Ct/Writer and assigned member names/pronouns, and return an empty array when no session evidence supports an item. When the same fact relates to both a broad goal and a more specific objective, prefer the objective and do not repeat the same evidence under the goal unless separate evidence independently supports it. These are pending clinician-review suggestions and must never be described as approved. Return treatment_goal_progress_evidence as an array of objects in this exact shape: [{"item_number":1,"supporting_evidence":"..."}].');
+                }
                 const jsonKeyByField = {
                     sessionFocus: 'session_focus',
                     diagnosticSupport: 'diagnostic_support',
@@ -10490,7 +10518,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     functionalImpact: 'functional_impact',
                     rulaInterventions: 'rula_interventions',
                     response: 'response',
-                    progressTowardGoals: 'progress_toward_goals'
+                    progressTowardGoals: 'progress_toward_goals',
+                    treatmentGoalProgressEvidence: 'treatment_goal_progress_evidence'
                 };
                 const requestedJsonKeys = [...requested].map(field => jsonKeyByField[field]).filter(Boolean);
                 const systemPrompt = `You are a behavioral-health documentation assistant writing only the requested chart-ready support fields. Use only facts explicitly documented in the supplied current-session record and treatment context. ${SOAP_SESSION_NOTE_PROSE_GUIDANCE} ${fieldInstructions.join(' ')} Diagnosis alone is not evidence; do not invent a symptom-diagnosis relationship. For Medical Necessity, do not list interventions, techniques, progress, response, or collateral events unless one is essential to explain the current need. Do not evaluate diagnostic criteria or explain why the diagnosis is valid. If no diagnosis is listed, return an empty diagnostic_support array and an empty medical_necessity string. Do not write or return fields that were not requested. For Diagnostic Support, use the exact JSON shape [{"diagnosis":"...","sentences":["...","..."]}] and use the locked chart terms Ct and Writer. Return only JSON with the requested keys: ${requestedJsonKeys.join(', ')}.`;
@@ -10505,12 +10534,18 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     + (requested.has('progressTowardGoals')
                         ? '\n\nActive treatment goals and objectives (context only, not evidence of progress):\n' + getActiveTreatmentPlanNecessityContext(client)
                         : '')
+                    + (requested.has('treatmentGoalProgressEvidence')
+                        ? '\n\nNumbered active treatment goals and objectives for Supporting Evidence suggestions (item numbers are mapping instructions only; never include these numbers in the evidence text):\n'
+                            + (treatmentGoalProgressEvidenceItems.length
+                                ? treatmentGoalProgressEvidenceItems.map((item, index) => `${index + 1}. ${item.type}: ${item.text}`).join('\n')
+                                : '- No active goals or objectives')
+                        : '')
                     + (requested.has('interventionsAndPurpose')
                         ? '\n\nInterventions identified from the organized Objective section (use these names only):\n'
                             + (interventionsForPurpose.length ? interventionsForPurpose.map(name => `- ${name}`).join('\n') : '- None')
                         : '')
                     + (requested.has('interventionsAndPurpose')
-                        || ['symptoms', 'functionalImpact', 'rulaInterventions', 'response', 'progressTowardGoals'].some(field => requested.has(field))
+                        || ['symptoms', 'functionalImpact', 'rulaInterventions', 'response', 'progressTowardGoals', 'treatmentGoalProgressEvidence'].some(field => requested.has(field))
                         ? '\n\nClient instructions context (including assigned pronouns and session members):\n' + getInstructionsContext(client, appointment)
                         : '')
                     + '\n\nComplete documented session record:\n'
@@ -10526,7 +10561,10 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     functionalImpact: requested.has('functionalImpact') ? normalizeFunctionalImpactFromAi(aiPayload) : '',
                     rulaInterventions: requested.has('rulaInterventions') ? normalizeRulaInterventionsFromAi(aiPayload) : '',
                     response: requested.has('response') ? normalizeSoapResponseFromAi(aiPayload) : '',
-                    progressTowardGoals: requested.has('progressTowardGoals') ? normalizeProgressTowardGoalsFromAi(aiPayload) : ''
+                    progressTowardGoals: requested.has('progressTowardGoals') ? normalizeProgressTowardGoalsFromAi(aiPayload) : '',
+                    treatmentGoalProgressEvidence: requested.has('treatmentGoalProgressEvidence')
+                        ? normalizeTreatmentGoalProgressEvidenceFromAi(aiPayload, treatmentGoalProgressEvidenceItems, client, appointment)
+                        : []
                 };
                 result.missingFields = [...requested].filter(field => {
                     const key = jsonKeyByField[field];
@@ -10672,11 +10710,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     const value = normalizeInterventionsAndPurposeFromAi({ interventions_and_purpose: supportFields.interventionsAndPurpose });
                     if (!value) throw new Error('AI returned an empty Interventions and Purpose section.');
                     if (!appointment.soap) appointment.soap = { s: '', o: '', a: '', p: '' };
-                    appointment.soap.interventionsAndPurpose = normalizeCoupleCollectiveReferences(
-                        normalizeDiagnosticSupportReferences(value, client, appointment),
-                        client,
-                        appointment
-                    );
+                    appointment.soap.interventionsAndPurpose = normalizeCoupleCollectiveReferences(value, client, appointment);
                     delete appointment.auditCheck;
                     markDirty();
                     if (isCurrentAppointmentContext(appointmentContext)) renderSoap();
@@ -10685,6 +10719,51 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     if (isCurrentAppointmentContext(appointmentContext)) alert(`Failed to refresh Interventions and Purpose. ${error.message}`);
                 } finally {
                     if (refreshButton?.isConnected) setSoapSupportRefreshState(refreshButton, 'Interventions and Purpose', false);
+                }
+            };
+
+            const refreshTreatmentGoalProgressEvidence = async () => {
+                const appointmentContext = getSelectedAppointmentContext();
+                const appointment = getAppointmentFromContext(appointmentContext);
+                const client = appointmentContext ? findClient(appointmentContext.clientId) : null;
+                if (!client || !appointment) return;
+                const blockMessage = getObjectiveSupportRefreshBlockMessage(appointment);
+                if (blockMessage) {
+                    alert(blockMessage);
+                    return;
+                }
+                if (getTreatmentGoalProgressItems(client).length === 0) {
+                    alert('Add an active treatment goal or objective before generating Supporting Evidence.');
+                    return;
+                }
+
+                const refreshButton = document.getElementById('refreshTreatmentGoalProgressEvidenceBtn');
+                const refreshLabel = 'Treatment Goal Progress Supporting Evidence';
+                setSoapSupportRefreshState(refreshButton, refreshLabel, true);
+                try {
+                    const supportFields = await fetchSupportFieldsFromAI(client, appointment, ['treatmentGoalProgressEvidence']);
+                    if (supportFields.missingFields?.includes('treatmentGoalProgressEvidence')) {
+                        throw new Error('The AI response omitted Supporting Evidence. Existing evidence and suggestions were preserved.');
+                    }
+                    const addedCount = addTreatmentGoalProgressEvidenceSuggestions(
+                        appointment,
+                        supportFields.treatmentGoalProgressEvidence,
+                        client
+                    );
+                    if (addedCount > 0) {
+                        delete appointment.auditCheck;
+                        markDirty();
+                    } else if (isCurrentAppointmentContext(appointmentContext)) {
+                        alert('No additional session-supported evidence suggestions were returned. Existing evidence and suggestions were preserved.');
+                    }
+                    if (isCurrentAppointmentContext(appointmentContext)) renderSoap();
+                } catch (error) {
+                    console.error('Treatment Goal Progress Supporting Evidence refresh error:', error);
+                    if (isCurrentAppointmentContext(appointmentContext)) {
+                        alert(`Failed to generate Supporting Evidence suggestions. ${error.message}`);
+                    }
+                } finally {
+                    if (refreshButton?.isConnected) setSoapSupportRefreshState(refreshButton, refreshLabel, false);
                 }
             };
 
@@ -11708,6 +11787,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             });
 
             const TREATMENT_GOAL_PROGRESS_OPTIONS = [
+                ['progressing', 'Progressing'],
                 ['improved', 'Improved'],
                 ['partially-improved', 'Partially Improved'],
                 ['unchanged', 'Unchanged'],
@@ -11720,8 +11800,40 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     ? progress[itemId] || {}
                     : {};
             };
+            const addTreatmentGoalProgressEvidenceSuggestions = (appointment, suggestions, client) => {
+                if (!appointment || !Array.isArray(suggestions) || suggestions.length === 0) return 0;
+                if (!appointment.soap) appointment.soap = { s: '', o: '', a: '', p: '' };
+                if (!appointment.soap.treatmentGoalProgress || typeof appointment.soap.treatmentGoalProgress !== 'object'
+                    || Array.isArray(appointment.soap.treatmentGoalProgress)) {
+                    appointment.soap.treatmentGoalProgress = {};
+                }
+
+                let addedCount = 0;
+                suggestions.forEach(suggestion => {
+                    const itemId = String(suggestion?.itemId || '');
+                    const text = String(suggestion?.text || '').trim();
+                    if (!itemId || !text) return;
+                    const currentItem = getTreatmentGoalProgressItems(client).find(item => item.id === itemId);
+                    if (!currentItem
+                        || currentItem.type !== suggestion.itemType
+                        || currentItem.text !== suggestion.itemText) return;
+                    const entry = appointment.soap.treatmentGoalProgress[itemId] || {};
+                    const existingSuggestions = Array.isArray(entry.supportingEvidenceSuggestions)
+                        ? entry.supportingEvidenceSuggestions.map(value => String(value || '').trim()).filter(Boolean)
+                        : [];
+                    const currentEvidence = String(entry.supportingEvidence || '').trim();
+                    const comparable = value => value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+                    if ((comparable(currentEvidence) && comparable(currentEvidence).includes(comparable(text)))
+                        || existingSuggestions.some(value => comparable(value) === comparable(text))) return;
+                    entry.type = entry.type || '';
+                    entry.supportingEvidenceSuggestions = [...existingSuggestions, text];
+                    appointment.soap.treatmentGoalProgress[itemId] = entry;
+                    addedCount += 1;
+                });
+                return addedCount;
+            };
             const getTreatmentGoalProgressLabel = (value) => TREATMENT_GOAL_PROGRESS_OPTIONS
-                .find(([key]) => key === value)?.[1] || 'Insufficient Information';
+                .find(([key]) => key === value)?.[1] || 'Progressing';
             const formatTreatmentGoalProgressCopyText = (client, appointment) => getTreatmentGoalProgressItems(client)
                 .map(item => {
                     const progress = getTreatmentGoalProgressEntry(appointment, item.id);
@@ -11924,7 +12036,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     const progress = getTreatmentGoalProgressEntry(appointment, item.id);
                     const value = TREATMENT_GOAL_PROGRESS_OPTIONS.some(([key]) => key === progress.progress)
                         ? progress.progress
-                        : 'insufficient-information';
+                        : 'progressing';
                     return `
                         <div class="soap-goal-progress-entry" style="padding:10px; border:1px solid var(--panel-border); border-radius:8px; margin:8px 0;">
                             <div style="font-weight:700; margin-bottom:6px;">${escapeGoalDraftHtml(item.label)}</div>
@@ -11934,39 +12046,50 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                                 ${TREATMENT_GOAL_PROGRESS_OPTIONS.map(([key, label]) => `<option value="${key}" ${key === value ? 'selected' : ''}>${label}</option>`).join('')}
                             </select>
                             <label style="display:block; font-weight:600; margin-bottom:4px;">Supporting Evidence</label>
-                            <textarea class="setting-input soap-treatment-goal-evidence" data-treatment-goal-progress-id="${escapeGoalDraftHtml(item.id)}" data-treatment-goal-progress-type="${item.type}" rows="2" style="width:100%; resize:vertical;" placeholder="Enter specific clinical or functional observations supporting this progress determination.">${escapeGoalDraftHtml(progress.supportingEvidence || '')}</textarea>
+                            <textarea class="setting-input soap-treatment-goal-evidence" data-treatment-goal-progress-id="${escapeGoalDraftHtml(item.id)}" data-treatment-goal-progress-type="${item.type}" rows="2" style="width:100%; resize:vertical;" placeholder="Approve an AI suggestion or enter session-supported evidence.">${escapeGoalDraftHtml(progress.supportingEvidence || '')}</textarea>
+                            ${(Array.isArray(progress.supportingEvidenceSuggestions) ? progress.supportingEvidenceSuggestions : []).map((suggestion, suggestionIndex) => `
+                                <div class="suggestion-box soap-treatment-goal-evidence-suggestion" data-treatment-goal-progress-id="${escapeGoalDraftHtml(item.id)}" data-evidence-suggestion-index="${suggestionIndex}">
+                                    <div class="suggestion-text"><strong>Suggested Supporting Evidence:</strong> ${escapeGoalDraftHtml(suggestion)}</div>
+                                    <div class="suggestion-actions">
+                                        <button type="button" class="soap-treatment-goal-evidence-approve">Approve</button>
+                                        <button type="button" class="soap-treatment-goal-evidence-decline">Decline</button>
+                                    </div>
+                                </div>
+                            `).join('')}
                         </div>`;
                 }).join('');
             };
 
-            const renderSoapTreatmentPlanItems = (client) => {
+            const renderSoapTreatmentPlanCopyControls = (client) => {
                 const activeGoals = getActiveTreatmentPlanGoals(client);
-                if (activeGoals.length === 0) {
-                    return '<div class="no-selection">No active treatment plan goals recorded.</div>';
-                }
+                if (activeGoals.length === 0) return '';
 
-                return activeGoals.map((goal, goalIndex) => {
-                    const objectiveRows = (goal.objectives || []).map(objective => {
-                        const objectiveText = formatObjectiveCopyText(objective);
-                        if (!objectiveText) return '';
-                        return `
-                            <div class="soap-treatment-plan-objective">
-                                <span class="soap-treatment-plan-objective-text">${escapeGoalDraftHtml(objectiveText)}</span>
-                                ${getPlanCopyButtonMarkup('Objective', 'soap-treatment-plan-copy-btn', `data-soap-plan-copy-type="objective" data-goal-id="${escapeGoalDraftHtml(goal.id)}" data-objective-id="${escapeGoalDraftHtml(objective.id)}"`)}
-                            </div>
-                        `;
-                    }).join('');
-                    return `
-                        <div class="soap-treatment-plan-goal" data-soap-plan-goal-id="${escapeGoalDraftHtml(goal.id)}">
-                            <div class="soap-treatment-plan-item-header">
-                                <span>Goal ${goalIndex + 1}</span>
-                                ${getPlanCopyButtonMarkup('Goal', 'soap-treatment-plan-copy-btn', `data-soap-plan-copy-type="goal" data-goal-id="${escapeGoalDraftHtml(goal.id)}"`)}
-                            </div>
-                            <div>${escapeGoalDraftHtml(formatGoalCopyText(goal))}</div>
-                            ${objectiveRows ? `<div class="soap-treatment-plan-objectives">${objectiveRows}</div>` : ''}
-                        </div>
-                    `;
-                }).join('');
+                const options = [];
+                activeGoals.forEach((goal, goalIndex) => {
+                    options.push({
+                        label: `Goal ${goalIndex + 1}`,
+                        goalId: goal.id,
+                        objectiveId: ''
+                    });
+                    (goal.objectives || []).forEach((objective, objectiveIndex) => {
+                        if (!formatObjectiveCopyText(objective)) return;
+                        options.push({
+                            label: `Goal ${goalIndex + 1} · Objective ${objectiveIndex + 1}`,
+                            goalId: goal.id,
+                            objectiveId: objective.id
+                        });
+                    });
+                });
+                return `
+                    <div class="soap-treatment-plan-copy-tools">
+                        <label for="soapTreatmentPlanCopyItem">Copy item</label>
+                        <select id="soapTreatmentPlanCopyItem" class="setting-input" aria-label="Select a treatment goal or objective to copy">
+                            <option value="">Select a goal or objective</option>
+                            ${options.map((option, index) => `<option value="${index}" data-goal-id="${escapeGoalDraftHtml(option.goalId)}" data-objective-id="${escapeGoalDraftHtml(option.objectiveId)}">${escapeGoalDraftHtml(option.label)}</option>`).join('')}
+                        </select>
+                        <button id="copySoapTreatmentPlanItemBtn" type="button" class="copy-btn soap-icon-btn" title="Copy selected goal or objective" aria-label="Copy selected goal or objective">${SOAP_ICON_SVGS.copy}</button>
+                    </div>
+                `;
             };
 
             const setPlanCopyButtonFeedback = (button, label, copied) => {
@@ -12344,15 +12467,16 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                             <span>Treatment Plan</span>
                             ${renderSoapCopyButton('soapTreatmentPlan', 'Treatment Plan')}
                         </div>
-                        <textarea id="soapTreatmentPlan" class="soap-textarea soap-static-textarea" readonly autocorrect="off" autocapitalize="off" spellcheck="true">${escapeGoalDraftHtml(formatTreatmentPlanCopyText(client))}</textarea>
-                        <div class="soap-treatment-plan-items">
-                            ${renderSoapTreatmentPlanItems(client)}
-                        </div>
+                        <textarea id="soapTreatmentPlan" class="soap-textarea soap-static-textarea" readonly autocorrect="off" autocapitalize="off" spellcheck="true">${escapeGoalDraftHtml(formatTreatmentPlanCopyText(client) || 'No active treatment plan goals recorded.')}</textarea>
+                        ${renderSoapTreatmentPlanCopyControls(client)}
                     </div>
                     <div class="soap-support-block" data-soap-section-key="treatmentGoalProgress">
                         <div class="soap-support-header">
                             <span>Treatment Goal Progress</span>
-                            ${renderSoapCopyButton('treatmentGoalProgress', 'Treatment Goal Progress')}
+                            <div class="soap-action-group">
+                                <button id="refreshTreatmentGoalProgressEvidenceBtn" type="button" class="copy-btn soap-icon-btn" title="${canGenerateFromObjective ? 'Generate Supporting Evidence suggestions' : objectiveRefreshDisabledTitle}" aria-label="${canGenerateFromObjective ? 'Generate Supporting Evidence suggestions' : objectiveRefreshDisabledTitle}"${canGenerateFromObjective ? '' : ' disabled'}>${SOAP_ICON_SVGS.refresh}</button>
+                                ${renderSoapCopyButton('treatmentGoalProgress', 'Treatment Goal Progress')}
+                            </div>
                         </div>
                         ${renderTreatmentGoalProgressItems(client, appointment)}
                     </div>
@@ -12537,6 +12661,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 bindSoapRefreshAction('refreshRulaInterventionsBtn', () => refreshGeneratedClinicalSupportField('rulaInterventions'));
                 bindSoapRefreshAction('refreshResponseBtn', () => refreshGeneratedClinicalSupportField('response'));
                 bindSoapRefreshAction('refreshProgressTowardGoalsBtn', () => refreshGeneratedClinicalSupportField('progressTowardGoals'));
+                bindSoapRefreshAction('refreshTreatmentGoalProgressEvidenceBtn', () => refreshTreatmentGoalProgressEvidence());
 
                 refreshObjectiveActionButtons(appointment);
                 setSoapPostObjectiveProcessingState(objectiveOrganizing);
@@ -14293,6 +14418,45 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 markDirty();
             };
 
+            const resolveTreatmentGoalProgressEvidenceSuggestion = (button, approved) => {
+                const suggestionBox = button?.closest('.soap-treatment-goal-evidence-suggestion');
+                const itemId = suggestionBox?.dataset?.treatmentGoalProgressId;
+                const suggestionIndex = Number.parseInt(suggestionBox?.dataset?.evidenceSuggestionIndex, 10);
+                const client = findClient(selectedClientId);
+                const appointment = findAppointment(client, selectedAppointmentId);
+                if (!appointment?.soap?.treatmentGoalProgress || typeof appointment.soap.treatmentGoalProgress !== 'object'
+                    || Array.isArray(appointment.soap.treatmentGoalProgress)) return;
+                const entry = getTreatmentGoalProgressEntry(appointment, itemId);
+                const suggestions = Array.isArray(entry.supportingEvidenceSuggestions)
+                    ? entry.supportingEvidenceSuggestions
+                    : [];
+                const suggestion = suggestions[suggestionIndex];
+                if (!appointment || !itemId || !suggestion) return;
+
+                const scrollTop = soapContentEl.scrollTop;
+                if (approved) {
+                    const currentEvidence = String(entry.supportingEvidence || '').trim();
+                    const approvedEvidence = String(suggestion).trim();
+                    const currentComparable = currentEvidence.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+                    const approvedComparable = approvedEvidence.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+                    if (approvedComparable && !currentComparable.includes(approvedComparable)) {
+                        entry.supportingEvidence = currentEvidence
+                            ? `${currentEvidence}\n${approvedEvidence}`
+                            : approvedEvidence;
+                    }
+                }
+                suggestions.splice(suggestionIndex, 1);
+                if (suggestions.length > 0) entry.supportingEvidenceSuggestions = suggestions;
+                else delete entry.supportingEvidenceSuggestions;
+                appointment.soap.treatmentGoalProgress[itemId] = entry;
+                if (approved) delete appointment.auditCheck;
+                markDirty();
+                renderSoap();
+                requestAnimationFrame(() => {
+                    if (soapContentEl.isConnected) soapContentEl.scrollTop = scrollTop;
+                });
+            };
+
             const syncSoapSessionCopyValues = (fields, client = null, appointment = null) => {
                 const serviceTypeCpt = document.getElementById('soapServiceTypeCpt');
                 const startTime = document.getElementById('soapPsychotherapyStartTime');
@@ -14670,6 +14834,14 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             });
             soapContentEl.addEventListener('click', (e) => {
                  const clickedButton = e.target.closest?.('button');
+                 if (clickedButton?.matches('.soap-treatment-goal-evidence-approve')) {
+                     resolveTreatmentGoalProgressEvidenceSuggestion(clickedButton, true);
+                     return;
+                 }
+                 if (clickedButton?.matches('.soap-treatment-goal-evidence-decline')) {
+                     resolveTreatmentGoalProgressEvidenceSuggestion(clickedButton, false);
+                     return;
+                 }
                  if (clickedButton?.id === 'openMentalStatusExamBtn') {
                      openMentalStatusExamModal();
                      return;
@@ -14747,6 +14919,18 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                      if (!appointment) return;
                      renderInterventionPicker();
                      interventionPickerModal.classList.remove('hidden');
+                     return;
+                 }
+                 if (clickedButton?.id === 'copySoapTreatmentPlanItemBtn') {
+                     const selector = document.getElementById('soapTreatmentPlanCopyItem');
+                     const selectedOption = selector?.selectedOptions?.[0];
+                     const goalId = selectedOption?.dataset?.goalId || '';
+                     const objectiveId = selectedOption?.dataset?.objectiveId || '';
+                     if (!goalId) {
+                         alert('Select a goal or objective to copy.');
+                         return;
+                     }
+                     void copyPlanItem(goalId, objectiveId || null, clickedButton);
                      return;
                  }
                  if (clickedButton?.classList.contains('soap-treatment-plan-copy-btn')) {
@@ -14946,7 +15130,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 { key: 'progressTowardGoals', label: 'Progress Toward Goals', description: 'Session-specific progress tied to active treatment goals with supporting evidence.' },
                 { key: 'mentalStatusExam', label: 'Mental Status Exam', description: 'Structured mental-status findings entered and reviewed by the clinician.' },
                 { key: 'interventions', label: 'Interventions', description: 'Interventions identified from the organized Objective content.' },
-                { key: 'interventionsAndPurpose', label: 'Interventions and Purpose', description: 'AI-generated explanation of the Objective-supported interventions and their connection to session content and active treatment goals.' },
+                { key: 'interventionsAndPurpose', label: 'Interventions and Purpose', description: 'A concise bullet per Objective-supported intervention, naming the intervention and its documented clinical purpose.' },
                 { key: 'a', label: 'Assessment', description: 'Clinical interpretation, diagnosis and goal linkage, progress, barriers, and risk when supported.' },
                 { key: 'p', label: 'Plan', description: 'Documented next steps, follow-up, homework, coordination, or safety planning.' },
                 { key: 'diagnosisWithSubstantiation', label: 'Diagnosis with substantiation', description: 'Each clinician-entered diagnosis paired with its saved substantiation in one plain-text block.' },
@@ -14954,9 +15138,9 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 { key: 'presentingProblem', label: 'Presenting Problem', description: 'The Presenting Problem copied directly from the client’s Treatment Goals record.' },
                 { key: 'sessionFocus', label: 'Session Focus', description: 'A concise, AI-generated summary of how the presenting problem appeared in this session.' },
                 { key: 'treatmentPlan', label: 'Treatment Plan', description: 'Active treatment goals and objectives, with copy controls for the full plan or each item.' },
-                { key: 'treatmentGoalProgress', label: 'Treatment Goal Progress', description: 'Progress and manually entered evidence for each active treatment goal and objective.' },
+                { key: 'treatmentGoalProgress', label: 'Treatment Goal Progress', description: 'Progress rating and clinician-reviewed, session-supported evidence suggestions for each active treatment goal and objective.' },
                 { key: 'diagnosticSupport', label: 'Diagnostic Support', description: 'Diagnosis-specific support tied to the current session record.' },
-                { key: 'medicalNecessity', label: 'Medical Necessity', description: 'A concise evidence bridge linking the relevant diagnosis and documented session need to continued skilled care.' },
+                { key: 'medicalNecessity', label: 'Medical Necessity', description: 'A concise evidence bridge that prioritizes a non-SUD mental health diagnosis when it co-occurs with SUD, using only session-supported clinical need.' },
                 { key: 'auditCheck', label: 'Audit Check', description: 'The audit-readiness review for the completed SOAP note.' },
                 { key: 'sessionInformation', label: 'Session Information', description: 'Appointment details in one compact block; choose included fields in EHR Configuration.' },
                 { key: 'clinicianCredentials', label: 'Clinician / Credentials', description: 'Clinician name and credentials from Settings.' },
@@ -15811,6 +15995,12 @@ Requirements:
                     delete appointment.soap[key];
                     delete appointment.soap[key + '_suggestion'];
                 });
+                if (appointment.soap.treatmentGoalProgress && typeof appointment.soap.treatmentGoalProgress === 'object'
+                    && !Array.isArray(appointment.soap.treatmentGoalProgress)) {
+                    Object.values(appointment.soap.treatmentGoalProgress).forEach(entry => {
+                        if (entry && typeof entry === 'object') delete entry.supportingEvidenceSuggestions;
+                    });
+                }
                 appointment.soap.supportFieldReviewState = {};
                 delete appointment.soap.objectiveRedundancyReview;
                 appointment.soap.objectiveInterventionMatches = [];
@@ -16041,9 +16231,14 @@ Requirements:
                         'functionalImpact',
                         'rulaInterventions',
                         'response',
-                        'progressTowardGoals'
+                        'progressTowardGoals',
+                        'treatmentGoalProgressEvidence'
                     ]
-                        .filter(sectionKey => isSoapPlatformSectionEnabled(client, sectionKey));
+                        .filter(sectionKey => isSoapPlatformSectionEnabled(
+                            client,
+                            sectionKey === 'treatmentGoalProgressEvidence' ? 'treatmentGoalProgress' : sectionKey
+                        )
+                            && (sectionKey !== 'treatmentGoalProgressEvidence' || getTreatmentGoalProgressItems(client).length > 0));
                     let supportFields = null;
                     if (requestedSupportFields.length > 0) {
                         try {
@@ -16072,12 +16267,23 @@ Requirements:
                             if (requestedSupportFields.includes('interventionsAndPurpose')) {
                                 if (supportFields.interventionsAndPurpose) {
                                     appointment.soap.interventionsAndPurpose = normalizeCoupleCollectiveReferences(
-                                        normalizeDiagnosticSupportReferences(supportFields.interventionsAndPurpose, client, appointment),
+                                        supportFields.interventionsAndPurpose,
                                         client,
                                         appointment
                                     );
                                 } else {
                                     supportErrors.push('Interventions and Purpose was not returned.');
+                                }
+                            }
+                            if (requestedSupportFields.includes('treatmentGoalProgressEvidence')) {
+                                if (supportFields.missingFields?.includes('treatmentGoalProgressEvidence')) {
+                                    supportErrors.push('Treatment Goal Progress Supporting Evidence was omitted by the AI; generate suggestions manually.');
+                                } else {
+                                    addTreatmentGoalProgressEvidenceSuggestions(
+                                        appointment,
+                                        supportFields.treatmentGoalProgressEvidence,
+                                        client
+                                    );
                                 }
                             }
                             SOAP_AI_REVIEW_FIELD_KEYS.forEach(fieldKey => {

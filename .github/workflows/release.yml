@@ -72,9 +72,9 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} makes the Session Information header more compact with icon-only Instructions and a right-arrow Generate control. The controls retain accessible labels and the Generate control reports processing state.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds clinician-reviewed AI Supporting Evidence suggestions to Treatment Goal Progress, defaults progress to Progressing, and keeps the Treatment Plan visible in one full-text section with individual copy controls. Interventions and Purpose uses concise intervention bullets. Medical Necessity prioritizes a co-occurring non-SUD mental health diagnosis, with SUD included only when supported by current-session evidence.
 
-            Existing note data and Session Information options are preserved.
+            Existing note data is preserved.
           releaseDraft: true
           prerelease: false
 
