@@ -132,9 +132,12 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /return substantiation \? `\$\{name\}\\n\$\{substantiation\}` : name;/);
         assert.match(html, /const formatDiagnosisWithoutSubstantiationText =/);
         assert.match(html, /const formatTreatmentPlanCopyText =/);
-        assert.match(html, /data-soap-plan-copy-type="goal"/);
-        assert.match(html, /data-soap-plan-copy-type="objective"/);
-        assert.match(html, /soap-treatment-plan-copy-btn/);
+        assert.match(html, /id="soapTreatmentPlan" class="soap-textarea soap-static-textarea" readonly/);
+        assert.match(html, /const renderSoapTreatmentPlanCopyControls =/);
+        assert.match(html, /id="soapTreatmentPlanCopyItem"/);
+        assert.match(html, /data-goal-id="\$\{escapeGoalDraftHtml\(option\.goalId\)\}" data-objective-id=/);
+        assert.match(html, /clickedButton\?\.id === 'copySoapTreatmentPlanItemBtn'/);
+        assert.doesNotMatch(html, /renderSoapTreatmentPlanItems/);
         assert.match(html, /renderedSoapSections\.forEach\(sectionElement =>/);
         assert.match(html, /data-soap-section-key="sessionInformation"/);
         assert.match(html, /id="soapPlatformSessionInformationList"/);
