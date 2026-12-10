@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.24</title>
+    <title>SmartEMR v4.0.25</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -2609,6 +2609,47 @@
         .soap-session-copy-value {
             display: none;
         }
+        .intake-session-information-card {
+            container-type: inline-size;
+            overflow: hidden;
+            margin-bottom: 10px;
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            background: var(--panel-bg);
+        }
+        .intake-session-information-title {
+            padding: 7px 9px;
+            border-bottom: 1px solid var(--panel-border);
+            color: var(--text-color-primary);
+            font-size: 0.88rem;
+            font-weight: 700;
+        }
+        .intake-session-information-items {
+            --soap-session-label-width: 110px;
+        }
+        .intake-session-information-items .single-date-control {
+            min-width: 0;
+            margin: 0;
+        }
+        .intake-session-information-items .intake-session-custom-fields {
+            display: grid;
+            grid-column: 2;
+            gap: 4px;
+            min-width: 0;
+            margin-top: 4px;
+        }
+        .intake-session-information-items .intake-session-custom-fields .setting-input {
+            width: 100%;
+        }
+        @container (max-width: 340px) {
+            .intake-session-information-items { --soap-session-label-width: 92px; }
+        }
+        @container (max-width: 285px) {
+            .intake-session-information-items { --soap-session-label-width: 78px; }
+        }
+        @container (max-width: 250px) {
+            .intake-session-information-items { --soap-session-label-width: 70px; }
+        }
         .soap-treatment-plan-copy-tools {
             display: flex;
             align-items: center;
@@ -4298,10 +4339,13 @@
                          </div>
                          <div id="intakeSessionBlock" class="audit-proofing-block hidden">
                              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                                 <div style="font-size: 0.85rem; color: var(--text-color-secondary); font-weight: 700;">Intake Session Prompts</div>
+                                 <div style="font-size: 0.85rem; color: var(--text-color-secondary); font-weight: 700;">Intake Note</div>
                                  <button id="copyIntakeSessionBtn" class="btn" type="button" style="padding: 4px 8px; font-size: 0.8rem;" disabled>Copy All</button>
                              </div>
+                             <div id="intakeSessionInformationContainer"></div>
+                             <div style="font-size: 0.85rem; color: var(--text-color-secondary); font-weight: 700; margin: 4px 0 6px;">Intake Session Prompts</div>
                              <div id="intakeFieldsContainer" class="audit-proofing-grid"></div>
+                             <div id="intakeSignatureContainer"></div>
                          </div>
                      </div>
                  </div>
@@ -5285,6 +5329,10 @@
         } from '/src/state-persistence.js';
         import { migrateClientProfileFields } from '/src/client-profile-migration.js';
         import { buildSoapCopySectionBlocks } from './src/soap-copy-format.js';
+        import {
+            formatIntakeSessionCopyText,
+            formatIntakeSessionForTreatmentPlanImport
+        } from './src/intake-note-format.js';
         import { formatCompactDateEntry, parseCompactDateDigits } from './src/segmented-date-input.js';
         import {
             createNormalMentalStatusExam,
@@ -5489,7 +5537,9 @@
             const regularSessionFieldsEl = document.getElementById('regularSessionFields');
             const auditProofingBlockEl = document.getElementById('auditProofingBlock');
             const intakeSessionBlockEl = document.getElementById('intakeSessionBlock');
+            const intakeSessionInformationContainerEl = document.getElementById('intakeSessionInformationContainer');
             const intakeFieldsContainerEl = document.getElementById('intakeFieldsContainer');
+            const intakeSignatureContainerEl = document.getElementById('intakeSignatureContainer');
             const copyIntakeSessionBtn = document.getElementById('copyIntakeSessionBtn');
             const guidingModalitiesListEl = document.getElementById('guidingModalitiesList');
             const guidingModalityOtherWrapEl = document.getElementById('guidingModalityOtherWrap');
@@ -5736,6 +5786,7 @@
             const objectiveOrganizationInFlight = new Set();
             const objectiveReviewPreparationInFlight = new Set();
             const soapDurationWarningShown = new Map();
+            const intakeDurationWarningShown = new Map();
             const getAppointmentTaskKey = (clientId, appointmentId) => JSON.stringify([String(clientId || ''), String(appointmentId || '')]);
             const isSoapNoteGenerationInFlight = (clientId, appointmentId) => soapNoteGenerationInFlight.has(getAppointmentTaskKey(clientId, appointmentId));
             const isObjectiveOrganizationInFlight = (appointmentContext) => Boolean(appointmentContext
@@ -7279,17 +7330,259 @@
                 });
             };
 
-            const formatIntakeSessionForCopy = (intakeSession) => {
-                if (!intakeSession?.fields || typeof intakeSession.fields !== 'object') return '';
+            const getIntakeSignatureText = (intakeSession) => String(
+                intakeSession?.clinicianCredentialsSnapshot || getClinicianInformationText() || data.clinicianCredentials || ''
+            ).trim();
 
-                return intakePromptFields
+            const renderIntakeSignature = (intakeSession) => {
+                if (!intakeSignatureContainerEl) return;
+                if (!intakeSession) {
+                    intakeSignatureContainerEl.replaceChildren();
+                    return;
+                }
+                const signature = getIntakeSignatureText(intakeSession);
+                intakeSignatureContainerEl.innerHTML = `
+                    <div class="audit-proofing-field" style="margin-top: 10px;">
+                        <label for="intakeClinicianSignature">Clinician / Credentials</label>
+                        <input id="intakeClinicianSignature" class="setting-input" type="text" readonly value="${escapeGoalDraftHtml(signature)}" aria-label="Clinician signature" title="Clinician information from Settings">
+                    </div>`;
+            };
+
+            const renderIntakeSessionInformation = (intakeSession, client) => {
+                if (!intakeSessionInformationContainerEl) return;
+                if (!intakeSession) {
+                    intakeSessionInformationContainerEl.replaceChildren();
+                    return;
+                }
+
+                const fields = getIntakeSessionInformationFields(intakeSession);
+                const location = resolveSoapPhysicalLocation(client, fields);
+                const clientLocations = getClientPhysicalLocations(client);
+                const cptSelection = resolveServiceTypeCptSelection(fields.serviceTypeCpt);
+                const psychotherapyMinutes = getPsychotherapyMinutes(fields);
+                const renderTimeRow = (part, label) => {
+                    const prefix = part === 'start' ? 'Start' : 'End';
+                    const period = fields[`${part}Period`];
+                    return `<div class="soap-session-info-item soap-session-info-item--inline">
+                        <label class="soap-session-info-label" for="intakePsychotherapy${prefix}TimeInput" aria-label="Psychotherapy ${label} Time" title="Psychotherapy ${label} Time">${label} Time</label>
+                        <div class="soap-session-time-fields">
+                            <input id="intakePsychotherapy${prefix}TimeInput" class="setting-input soap-session-time-entry intake-session-time-entry" data-intake-session-field="${part}Hour" data-intake-session-time-input="${part}" type="text" inputmode="text" maxlength="10" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(fields[`${part}Hour`], fields[`${part}Minute`], fields[`${part}HourPreserveWidth`] === true))}" aria-label="Psychotherapy ${label} Time" title="Psychotherapy ${label} Time">
+                            <button type="button" class="setting-input soap-session-period soap-session-period-toggle intake-session-period-toggle" data-intake-session-field="${part}Period" data-intake-session-period-toggle="${part}" value="${period}" aria-label="Psychotherapy ${label} Time AM/PM, currently ${period}. Click to switch to ${period === 'PM' ? 'AM' : 'PM'}." title="Currently ${period}; click to switch to ${period === 'PM' ? 'AM' : 'PM'}.">${period}</button>
+                        </div>
+                    </div>`;
+                };
+
+                intakeSessionInformationContainerEl.innerHTML = `
+                    <div class="intake-session-information-card">
+                        <div class="intake-session-information-title">Session Information</div>
+                        <div class="soap-session-information-items intake-session-information-items">
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="intakeSessionClient" aria-label="Client" title="Client">Client</label>
+                                <input id="intakeSessionClient" class="setting-input" type="text" readonly value="${escapeGoalDraftHtml(client?.name || '')}" aria-label="Client" title="Client">
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <span class="soap-session-info-label" aria-label="Additional Participants" title="Additional Participants">Add'l Ptcpt</span>
+                                <div class="soap-session-participants-controls">
+                                    <label class="soap-session-none-toggle" title="Additional Participants"><input class="intake-session-field" data-intake-session-field="participantsNone" type="checkbox" aria-label="Additional Participants: None" title="Additional Participants" ${fields.participantsNone ? 'checked' : ''}> None</label>
+                                    <input class="setting-input intake-session-field soap-participants-input${fields.participantsNone ? ' hidden' : ''}" data-intake-session-field="participants" type="text" value="${escapeGoalDraftHtml(fields.participants || '')}" placeholder="Names or roles" aria-label="Additional Participants" title="Additional Participants" ${fields.participantsNone ? 'disabled' : ''}>
+                                </div>
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="intakeDateOfServiceInputText" aria-label="Date of Service" title="Date of Service">Service Date</label>
+                                ${renderCompactDateControlMarkup('intakeDateOfServiceInput', fields.dateOfService, true, 'Date of Service')}
+                            </div>
+                            ${renderTimeRow('start', 'Start')}
+                            ${renderTimeRow('end', 'End')}
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="intakeActualPsychotherapyMinutes" aria-label="Actual Time of Psychotherapy" title="Actual Time of Psychotherapy">Duration</label>
+                                <input id="intakeActualPsychotherapyMinutes" class="setting-input soap-session-duration-input" type="text" readonly value="${psychotherapyMinutes === null ? '' : `${psychotherapyMinutes} minutes`}" aria-label="Actual Time of Psychotherapy" title="Actual Time of Psychotherapy">
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="intakeSessionModality" aria-label="Modality" title="Modality">Modality</label>
+                                <select id="intakeSessionModality" class="setting-input intake-session-field" data-intake-session-field="modality" aria-label="Modality" title="Modality">
+                                    <option value="telehealth" ${fields.modality === 'telehealth' ? 'selected' : ''}>Telehealth</option>
+                                    <option value="in-person" ${fields.modality === 'in-person' ? 'selected' : ''}>In-person</option>
+                                </select>
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="intakePhysicalLocationId" aria-label="Client's Location" title="Client's Location">Ct's Location</label>
+                                <select id="intakePhysicalLocationId" class="setting-input intake-session-field" data-intake-session-field="clientPhysicalLocationId" aria-label="Client's Location" title="Client's Location">
+                                    <option value="" ${location.id ? '' : 'selected'}>Select a saved location</option>
+                                    ${clientLocations.map(entry => `<option value="${escapeGoalDraftHtml(entry.id)}" ${location.id === entry.id ? 'selected' : ''}>${escapeGoalDraftHtml(`${entry.label}: ${entry.address}`)}</option>`).join('')}
+                                    <option value="custom" ${location.id === 'custom' ? 'selected' : ''}>Travel / Other (manual override)</option>
+                                </select>
+                                <div id="intakePhysicalLocationCustomFields" class="intake-session-custom-fields${location.id === 'custom' ? '' : ' hidden'}">
+                                    <input class="setting-input intake-session-field" data-intake-session-field="clientPhysicalLocationName" type="text" value="${escapeGoalDraftHtml(location.id === 'custom' ? location.label : '')}" placeholder="Location name (e.g., Travel)" aria-label="Client's Location: location name" title="Client's Location">
+                                    <input class="setting-input intake-session-field" data-intake-session-field="clientPhysicalLocationAddress" type="text" value="${escapeGoalDraftHtml(location.id === 'custom' ? location.address : '')}" placeholder="Address" aria-label="Client's Location: address" title="Client's Location">
+                                </div>
+                            </div>
+                            <div class="soap-session-info-item soap-session-info-item--inline">
+                                <label class="soap-session-info-label" for="intakeServiceTypeCptCode" aria-label="CPT Code" title="CPT Code">CPT</label>
+                                <select id="intakeServiceTypeCptCode" class="setting-input intake-session-field" data-intake-session-field="serviceTypeCptCode" aria-label="CPT Code" title="CPT Code">
+                                    <option value="" ${cptSelection.selection ? '' : 'selected'}>Select a service / CPT code</option>
+                                    ${SERVICE_TYPE_CPT_OPTIONS.map(option => `<option value="${escapeGoalDraftHtml(option.value)}" ${cptSelection.selection === option.value ? 'selected' : ''}>${escapeGoalDraftHtml(option.label)}</option>`).join('')}
+                                    <option value="${CUSTOM_SERVICE_TYPE_CPT_VALUE}" ${cptSelection.selection === CUSTOM_SERVICE_TYPE_CPT_VALUE ? 'selected' : ''}>Other / custom code</option>
+                                </select>
+                                <div class="intake-session-custom-fields${cptSelection.selection === CUSTOM_SERVICE_TYPE_CPT_VALUE ? '' : ' hidden'}">
+                                    <input id="intakeServiceTypeCptCustom" class="setting-input intake-session-field" data-intake-session-field="serviceTypeCptCustom" type="text" value="${escapeGoalDraftHtml(cptSelection.customValue)}" placeholder="Enter a service type or CPT code" aria-label="CPT Code" title="CPT Code">
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+            };
+
+            const formatIntakeSessionForCopy = (intakeSession) => {
+                if (!intakeSession) return '';
+
+                const activeClient = findClient(activeGoalGeneratorClientId);
+                const activeClientOwnsIntake = activeClient?.intakeSessions?.some(session =>
+                    session === intakeSession || (session?.id && session.id === intakeSession.id)
+                );
+                const client = activeClientOwnsIntake ? activeClient : findClient(selectedClientId);
+                const sessionInformation = client
+                    ? formatSoapSessionInformation(getIntakeSessionInformationValues(client, intakeSession))
+                    : '';
+                const promptFields = getIntakePromptCopyFields(intakeSession);
+                const signatureText = getIntakeSignatureText(intakeSession);
+                return formatIntakeSessionCopyText({
+                    sessionInformation,
+                    promptFields,
+                    signature: signatureText ? `Clinician / Credentials: ${signatureText}` : ''
+                });
+            };
+
+            const getIntakePromptCopyFields = (intakeSession) => intakePromptFields
                     .map(field => ({
                         label: field.label,
-                        value: String(intakeSession.fields[field.key] ?? '').trim()
+                        value: String(intakeSession.fields?.[field.key] ?? '').trim()
                     }))
-                    .filter(field => field.value)
-                    .map(field => `**${field.label}**\n${field.value}`)
-                    .join('\n\n');
+                    .filter(field => field.value);
+
+            const updateIntakeSessionPeriodToggle = (part, period) => {
+                const toggle = intakeSessionInformationContainerEl?.querySelector(`[data-intake-session-period-toggle="${part}"]`);
+                if (!toggle) return;
+                const selectedPeriod = period === 'PM' ? 'PM' : 'AM';
+                const nextPeriod = selectedPeriod === 'PM' ? 'AM' : 'PM';
+                const label = part === 'start' ? 'Psychotherapy Start Time' : 'Psychotherapy End Time';
+                toggle.value = selectedPeriod;
+                toggle.textContent = selectedPeriod;
+                toggle.setAttribute('aria-label', `${label} AM/PM, currently ${selectedPeriod}. Click to switch to ${nextPeriod}.`);
+                toggle.title = `Currently ${selectedPeriod}; click to switch to ${nextPeriod}.`;
+            };
+
+            const updateIntakeSessionEndPeriod = (fields) => {
+                if (fields.endPeriodManuallySet) return;
+                const startHour = Number.parseInt(fields.startHour, 10);
+                const endHour = Number.parseInt(fields.endHour, 10);
+                const crossesElevenToTwelve = startHour === 11 && endHour === 12;
+                fields.endPeriod = crossesElevenToTwelve
+                    ? (fields.startPeriod === 'PM' ? 'AM' : 'PM')
+                    : fields.startPeriod;
+                updateIntakeSessionPeriodToggle('end', fields.endPeriod);
+            };
+
+            const saveIntakeSessionInformationField = (input, eventType = 'input') => {
+                const client = findClient(selectedClientId);
+                const intakeSession = findIntakeSession(client, selectedIntakeId);
+                if (!client || !intakeSession) return;
+                const fields = getIntakeSessionInformationFields(intakeSession);
+                const fieldKey = input.dataset.intakeSessionField;
+                if (!fieldKey) return;
+
+                const timePart = input.dataset.intakeSessionTimeInput;
+                if (timePart === 'start' || timePart === 'end') {
+                    const rawValue = String(input.value || '');
+                    const cursor = input.selectionStart;
+                    const cursorAtEnd = cursor === rawValue.length;
+                    const cursorAfterColon = rawValue.indexOf(':') >= 0 && cursor > rawValue.indexOf(':');
+                    const digitsBeforeCursor = rawValue.slice(0, cursor ?? rawValue.length).replace(/\D/g, '').length;
+                    const parsedTime = parsePsychotherapyTimeEntry(input.value, eventType === 'change');
+                    input.value = parsedTime.value;
+                    fields[`${timePart}Hour`] = parsedTime.hour;
+                    fields[`${timePart}Minute`] = parsedTime.minute;
+                    fields[`${timePart}HourPreserveWidth`] = parsedTime.preserveHourWidth === true;
+                    if (parsedTime.period && parsedTime.hour) {
+                        fields[`${timePart}Period`] = parsedTime.period;
+                        fields.endPeriodManuallySet = timePart === 'end';
+                        updateIntakeSessionPeriodToggle(timePart, parsedTime.period);
+                    }
+                    if (eventType === 'input' && Number.isInteger(cursor) && typeof input.setSelectionRange === 'function') {
+                        const formattedCursor = parsedTime.period || cursorAtEnd
+                            ? input.value.length
+                            : Math.min(input.value.length, digitsBeforeCursor + (cursorAfterColon || digitsBeforeCursor > 2 ? 1 : 0));
+                        input.setSelectionRange(formattedCursor, formattedCursor);
+                    }
+                    updateIntakeSessionEndPeriod(fields);
+                } else if (fieldKey === 'participantsNone') {
+                    fields.participantsNone = input.checked;
+                    const participantsInput = intakeSessionInformationContainerEl.querySelector('.soap-participants-input');
+                    if (participantsInput) {
+                        participantsInput.disabled = fields.participantsNone;
+                        participantsInput.classList.toggle('hidden', fields.participantsNone);
+                    }
+                } else if (fieldKey === 'startPeriod' || fieldKey === 'endPeriod') {
+                    fields[fieldKey] = input.value === 'PM' ? 'PM' : 'AM';
+                    updateIntakeSessionPeriodToggle(fieldKey === 'startPeriod' ? 'start' : 'end', fields[fieldKey]);
+                    if (fieldKey === 'startPeriod') {
+                        fields.endPeriodManuallySet = false;
+                        updateIntakeSessionEndPeriod(fields);
+                    } else {
+                        fields.endPeriodManuallySet = true;
+                    }
+                } else if (fieldKey === 'serviceTypeCptCode') {
+                    const customInput = intakeSessionInformationContainerEl.querySelector('#intakeServiceTypeCptCustom');
+                    const useCustomValue = input.value === CUSTOM_SERVICE_TYPE_CPT_VALUE;
+                    customInput?.classList.toggle('hidden', !useCustomValue);
+                    if (!useCustomValue && customInput) customInput.value = '';
+                    fields.serviceTypeCpt = useCustomValue ? String(customInput?.value || '') : input.value;
+                } else if (fieldKey === 'serviceTypeCptCustom') {
+                    fields.serviceTypeCpt = input.value;
+                } else if (fieldKey === 'clientPhysicalLocationId') {
+                    fields.clientPhysicalLocationId = input.value;
+                    const customFields = intakeSessionInformationContainerEl.querySelector('#intakePhysicalLocationCustomFields');
+                    const useCustomLocation = input.value === 'custom';
+                    customFields?.classList.toggle('hidden', !useCustomLocation);
+                    if (useCustomLocation && !String(fields.clientPhysicalLocationName || '').trim()) {
+                        fields.clientPhysicalLocationName = 'Travel / Other';
+                        const nameInput = customFields?.querySelector('[data-intake-session-field="clientPhysicalLocationName"]');
+                        if (nameInput) nameInput.value = fields.clientPhysicalLocationName;
+                    }
+                } else if (fieldKey === 'clientPhysicalLocationName' || fieldKey === 'clientPhysicalLocationAddress') {
+                    fields[fieldKey] = input.value;
+                    fields.clientPhysicalLocationId = 'custom';
+                    const locationSelect = intakeSessionInformationContainerEl.querySelector('#intakePhysicalLocationId');
+                    if (locationSelect) locationSelect.value = 'custom';
+                } else {
+                    fields[fieldKey] = input.value;
+                }
+
+                intakeSession.sessionInformation = fields;
+                const minutes = getPsychotherapyMinutes(fields);
+                const durationInput = intakeSessionInformationContainerEl.querySelector('#intakeActualPsychotherapyMinutes');
+                if (durationInput) durationInput.value = minutes === null ? '' : `${minutes} minutes`;
+                markDirty();
+
+                if (eventType === 'change') {
+                    const warningKey = getAppointmentTaskKey(client.id, `intake:${intakeSession.id}`);
+                    if (minutes !== null && minutes > 75) {
+                        if (intakeDurationWarningShown.get(warningKey) !== minutes) {
+                            intakeDurationWarningShown.set(warningKey, minutes);
+                            alert(`The entered psychotherapy time is ${minutes} minutes, which is more than 1 hour 15 minutes. Confirm the times are correct.`);
+                        }
+                    } else {
+                        intakeDurationWarningShown.delete(warningKey);
+                    }
+                }
+            };
+
+            const saveIntakeSessionDate = () => {
+                const client = findClient(selectedClientId);
+                const intakeSession = findIntakeSession(client, selectedIntakeId);
+                if (!client || !intakeSession) return;
+                const fields = getIntakeSessionInformationFields(intakeSession);
+                fields.dateOfService = document.getElementById('intakeDateOfServiceInput')?.value || '';
+                intakeSession.sessionInformation = fields;
+                markDirty();
             };
 
             const hasAppointmentGenerationInput = (appointment) => {
@@ -10925,7 +11218,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             const importIntakeSessionIntoGoalBuilder = (intakeSession) => {
-                const intakeText = formatIntakeSessionForCopy(intakeSession);
+                const intakeText = formatIntakeSessionForTreatmentPlanImport(getIntakePromptCopyFields(intakeSession));
                 if (!intakeText) {
                     alert('The selected intake note does not contain any entered information.');
                     return false;
@@ -11708,7 +12001,10 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 intakeSessionBlockEl.classList.toggle('hidden', !intakeSession);
                 copyIntakeSessionBtn.disabled = !intakeSession;
                 auditProofingBlockEl.classList.toggle('hidden', !appointment);
+                renderIntakeSessionInformation(intakeSession, client);
                 renderIntakeFields(intakeSession);
+                renderIntakeSignature(intakeSession);
+                initializeSingleDateInputs();
 
                 const auditProofing = getAuditProofingData(appointment);
                 [
@@ -11873,6 +12169,32 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     clientPhysicalLocation: resolveSoapPhysicalLocation(client, sessionFields).text,
                     serviceTypeCpt: SERVICE_TYPE_CPT_OPTIONS.find(option => option.value === serviceTypeCpt)?.label || serviceTypeCpt
                 };
+            };
+            const getIntakeSessionInformationFields = (intakeSession) => {
+                const saved = intakeSession?.sessionInformation && typeof intakeSession.sessionInformation === 'object'
+                    && !Array.isArray(intakeSession.sessionInformation)
+                    ? intakeSession.sessionInformation
+                    : {};
+                const hasSavedDate = Object.prototype.hasOwnProperty.call(saved, 'dateOfService');
+                const dateOfService = hasSavedDate
+                    ? String(saved.dateOfService || '')
+                    : getAppointmentDateInputValue(intakeSession?.createdAt);
+                const startPeriod = saved.startPeriod === 'PM' ? 'PM' : 'AM';
+                return {
+                    ...saved,
+                    dateOfService,
+                    participantsNone: typeof saved.participantsNone === 'boolean' ? saved.participantsNone : true,
+                    modality: saved.modality === 'in-person' ? 'in-person' : 'telehealth',
+                    startPeriod,
+                    endPeriod: saved.endPeriod === 'PM' ? 'PM' : (saved.endPeriod === 'AM' ? 'AM' : startPeriod)
+                };
+            };
+            const getIntakeSessionInformationValues = (client, intakeSession) => {
+                const fields = getIntakeSessionInformationFields(intakeSession);
+                return getSoapSessionInformationValues(client, {
+                    date: fields.dateOfService,
+                    soapSessionFields: fields
+                });
             };
             const getCompleteSoapNoteCopyValues = (client, appointment) => {
                 const soap = appointment?.soap || {};
@@ -13561,6 +13883,14 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const newIntakeSession = {
                     id: crypto.randomUUID(),
                     createdAt: new Date().toISOString(),
+                    clinicianCredentialsSnapshot: getClinicianInformationText() || data.clinicianCredentials || '',
+                    sessionInformation: {
+                        dateOfService: getLocalDateInputValue(),
+                        participantsNone: true,
+                        modality: 'telehealth',
+                        startPeriod: 'AM',
+                        endPeriod: 'AM'
+                    },
                     fields: {}
                 };
 
@@ -14763,6 +15093,32 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 intakeSession.fields[e.target.dataset.intakeKey] = e.target.value;
                 markDirty();
+            });
+
+            intakeSessionInformationContainerEl.addEventListener('input', (e) => {
+                if (e.target.matches('.single-date-text-input')) {
+                    const dateControl = e.target.closest('.single-date-control');
+                    if (dateControl?.dataset.singleDateInput === 'intakeDateOfServiceInput') saveIntakeSessionDate();
+                    return;
+                }
+                if (e.target.matches('.intake-session-field') && e.target.type === 'text') {
+                    saveIntakeSessionInformationField(e.target, 'input');
+                }
+            });
+            intakeSessionInformationContainerEl.addEventListener('change', (e) => {
+                if (e.target.id === 'intakeDateOfServiceInput') {
+                    saveIntakeSessionDate();
+                    return;
+                }
+                if (e.target.matches('.intake-session-field')) {
+                    saveIntakeSessionInformationField(e.target, 'change');
+                }
+            });
+            intakeSessionInformationContainerEl.addEventListener('click', (e) => {
+                const periodToggle = e.target.closest?.('.intake-session-period-toggle');
+                if (!periodToggle) return;
+                periodToggle.value = periodToggle.value === 'PM' ? 'AM' : 'PM';
+                saveIntakeSessionInformationField(periodToggle, 'change');
             });
 
             copyIntakeSessionBtn.addEventListener('click', async () => {
@@ -18747,6 +19103,7 @@ This error cannot be fixed within this application's code; it requires a configu
                 };
                 markDirty();
                 renderSoap();
+                renderIntakeSignature(findIntakeSession(findClient(selectedClientId), selectedIntakeId));
                 closeClinicianInformation();
             });
 

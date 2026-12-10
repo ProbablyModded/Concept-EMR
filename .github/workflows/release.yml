@@ -72,9 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} removes the Main Bank client count so searching no longer displays filtered-versus-total counts. Existing note data is preserved.
-
-            Existing note data is preserved.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} formats Intake Copy All as a plain-text note with Session Information and the clinician signature. Treatment Plan's Import Intake Note now includes only intake prompts. Existing intake data is preserved.
           releaseDraft: true
           prerelease: false
 
