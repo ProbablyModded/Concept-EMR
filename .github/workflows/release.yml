@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds clinician-reviewed AI Supporting Evidence suggestions to Treatment Goal Progress, defaults progress to Progressing, and keeps the Treatment Plan visible in one full-text section with individual copy controls. Interventions and Purpose uses concise intervention bullets. Medical Necessity prioritizes a co-occurring non-SUD mental health diagnosis, with SUD included only when supported by current-session evidence.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} accepts flexible time formats in Session Information and adds a compact AM/PM toggle. The Audit Check recognizes a completed Mental Status Exam and preserves the SOAP panel's scroll position. Interventions and Purpose includes a separate comma-separated intervention-name copy control alongside full-section copy.
 
             Existing note data is preserved.
           releaseDraft: true
