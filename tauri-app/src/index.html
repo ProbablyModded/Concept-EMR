@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.22</title>
+    <title>SmartEMR v4.0.23</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -2548,6 +2548,23 @@
             min-width: 65px !important;
             flex: 0 0 70px;
         }
+        .soap-session-period-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 3px 7px !important;
+            border: 1px solid var(--panel-border);
+            border-radius: 6px;
+            background: var(--input-bg);
+            color: var(--input-text);
+            appearance: none;
+            -webkit-appearance: none;
+            text-align: center;
+            font-weight: 650;
+            cursor: pointer;
+            user-select: none;
+        }
+        .soap-session-period-toggle:active { transform: translateY(1px); }
         .soap-session-duration-input {
             width: 96px;
             max-width: 100%;
@@ -7294,6 +7311,7 @@
             const runSoapAuditCheck = (client, appointment) => {
                 const soap = appointment?.soap || {};
                 const auditProofing = getAuditProofingData(appointment);
+                const mentalStatusExamComplete = isMentalStatusExamComplete(soap.mentalStatusExam);
                 const sectionText = {
                     s: (soap.s || '').trim(),
                     o: (soap.o || '').trim(),
@@ -7322,8 +7340,8 @@
                     },
                     {
                         label: 'Objective includes observable/MSE data',
-                        pass: sectionText.o.length >= 20 && containsAny(sectionText.o.toLowerCase(), [/affect|mood|speech|oriented|orientation|appearance|behavior|thought|engaged|observed|denies/]),
-                        remedy: 'Include at least 1–2 observed findings (appearance, affect, speech, orientation, thought process, engagement).'
+                        pass: mentalStatusExamComplete || (sectionText.o.length >= 20 && containsAny(sectionText.o.toLowerCase(), [/affect|mood|speech|oriented|orientation|appearance|behavior|thought|engaged|observed|denies/])),
+                        remedy: 'Include at least 1–2 observed findings in Objective, or complete the structured Mental Status Exam.'
                     },
                     {
                         label: 'Assessment states progress/clinical interpretation',
@@ -8339,6 +8357,7 @@
 
             const SOAP_ICON_SVGS = {
                 copy: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+                list: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h2M10 5h10M4 12h2M10 12h10M4 19h2M10 19h10"></path></svg>',
                 bank: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h10"></path></svg>',
                 refresh: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8.1 8.1 0 0 0-14.7-4.8L3 9"></path><path d="M3 4v5h5"></path><path d="M4 13a8.1 8.1 0 0 0 14.7 4.8L21 15"></path><path d="M21 20v-5h-5"></path></svg>',
             chevron: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg>',
@@ -8607,12 +8626,13 @@
                 return duration;
             };
 
-            const formatPsychotherapyTime = (hour, minute, period) => {
+            const formatPsychotherapyTime = (hour, minute, period, preserveHourWidth = false) => {
                 const parsedHour = Number.parseInt(hour, 10);
                 const parsedMinute = Number.parseInt(minute, 10);
                 if (!Number.isInteger(parsedHour) || parsedHour < 1 || parsedHour > 12
                     || !Number.isInteger(parsedMinute) || parsedMinute < 0 || parsedMinute > 59) return '';
-                return `${String(parsedHour).padStart(2, '0')}:${String(parsedMinute).padStart(2, '0')} ${period === 'PM' ? 'PM' : 'AM'}`;
+                const hourText = preserveHourWidth ? String(parsedHour) : String(parsedHour).padStart(2, '0');
+                return `${hourText}:${String(parsedMinute).padStart(2, '0')} ${period === 'PM' ? 'PM' : 'AM'}`;
             };
 
             const SOAP_CLIENT_REQUIREMENT_LABELS = {
@@ -10160,6 +10180,17 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
                 return normalizeSupportValue(raw);
             };
+
+            const formatInterventionNamesForCopy = (value) => String(value ?? '')
+                .split(/\r?\n/)
+                .map(line => line.replace(/^\s*(?:[•*-]\s*|\d+[.)]\s*)/, '').trim())
+                .filter(Boolean)
+                .map(line => {
+                    const purposeSeparator = line.indexOf(' - ');
+                    return (purposeSeparator >= 0 ? line.slice(0, purposeSeparator) : line).trim();
+                })
+                .filter(Boolean)
+                .join(', ');
 
             const normalizeTreatmentGoalProgressEvidenceFromAi = (aiPayload, progressItems, client, appointment) => {
                 const rawValue = aiPayload?.treatment_goal_progress_evidence
@@ -11848,8 +11879,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     client: client?.name || '',
                     additionalParticipants: sessionFields.participantsNone ? 'None' : sessionFields.participants,
                     dateOfService: formatSoapDateForDocumentation(formatPlanDate(getAppointmentDateInputValue(appointment?.date))),
-                    psychotherapyStartTime: formatPsychotherapyTime(sessionFields.startHour, sessionFields.startMinute, sessionFields.startPeriod),
-                    psychotherapyEndTime: formatPsychotherapyTime(sessionFields.endHour, sessionFields.endMinute, sessionFields.endPeriod),
+                    psychotherapyStartTime: formatPsychotherapyTime(sessionFields.startHour, sessionFields.startMinute, sessionFields.startPeriod, sessionFields.startHourPreserveWidth === true),
+                    psychotherapyEndTime: formatPsychotherapyTime(sessionFields.endHour, sessionFields.endMinute, sessionFields.endPeriod, sessionFields.endHourPreserveWidth === true),
                     actualPsychotherapyMinutes: minutes === null ? '' : `${minutes} minutes`,
                     modality: sessionFields.modality === 'in-person' ? 'In-person' : 'Telehealth',
                     clientPhysicalLocation: resolveSoapPhysicalLocation(client, sessionFields).text,
@@ -12406,9 +12437,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                             <div class="soap-action-group">
                                 <button id="refreshInterventionsAndPurposeBtn" type="button" class="copy-btn soap-icon-btn" title="${canGenerateFromObjective ? 'Refresh Interventions and Purpose' : objectiveRefreshDisabledTitle}" aria-label="${canGenerateFromObjective ? 'Refresh Interventions and Purpose' : objectiveRefreshDisabledTitle}"${canGenerateFromObjective ? '' : ' disabled'}>${SOAP_ICON_SVGS.refresh}</button>
                                 ${renderSoapCopyButton('interventionsAndPurpose', 'Interventions and Purpose')}
+                                <button type="button" class="copy-btn soap-icon-btn" data-target="interventionsAndPurposeNames" title="Copy intervention names as a comma-separated list" aria-label="Copy intervention names as a comma-separated list">${SOAP_ICON_SVGS.list}</button>
                             </div>
                         </div>
                         <textarea id="interventionsAndPurpose" class="soap-textarea soap-support-textarea" placeholder="Press Approve in Objective to generate the purpose of each identified intervention." autocorrect="off" autocapitalize="off" spellcheck="true">${escapeGoalDraftHtml(soapData.interventionsAndPurpose || '')}</textarea>
+                        <textarea id="interventionsAndPurposeNames" class="hidden" readonly aria-hidden="true"></textarea>
                     </div>
                     <div class="soap-section" data-soap-section-key="a">
                         <div class="soap-header"><span>Assessment</span>${renderSoapCopyButton('soapA', 'Assessment')}</div>
@@ -12535,22 +12568,16 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                             <div class="soap-session-info-item soap-session-info-item--inline">
                                 <label class="soap-session-info-label" for="soapPsychotherapyStartTimeInput" aria-label="Psychotherapy Start Time" title="Psychotherapy Start Time">Start Time</label>
                                 <div class="soap-session-time-fields">
-                                    <input id="soapPsychotherapyStartTimeInput" class="setting-input soap-session-field soap-session-time-entry" data-session-field="startHour" data-session-time-input="start" type="text" inputmode="numeric" maxlength="5" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(soapSessionFields.startHour, soapSessionFields.startMinute))}" aria-label="Psychotherapy Start Time" title="Psychotherapy Start Time">
-                                    <select class="setting-input soap-session-field soap-session-period" data-session-field="startPeriod" aria-label="Psychotherapy Start Time AM/PM" title="Psychotherapy Start Time">
-                                        <option value="AM" ${soapSessionFields.startPeriod === 'AM' ? 'selected' : ''}>AM</option>
-                                        <option value="PM" ${soapSessionFields.startPeriod === 'PM' ? 'selected' : ''}>PM</option>
-                                    </select>
+                                    <input id="soapPsychotherapyStartTimeInput" class="setting-input soap-session-field soap-session-time-entry" data-session-field="startHour" data-session-time-input="start" type="text" inputmode="text" maxlength="10" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(soapSessionFields.startHour, soapSessionFields.startMinute, soapSessionFields.startHourPreserveWidth === true))}" aria-label="Psychotherapy Start Time" title="Psychotherapy Start Time">
+                                    <button type="button" class="setting-input soap-session-field soap-session-period soap-session-period-toggle" data-session-field="startPeriod" data-session-period-toggle="start" value="${soapSessionFields.startPeriod}" aria-label="Psychotherapy Start Time AM/PM, currently ${soapSessionFields.startPeriod}. Click to switch to ${soapSessionFields.startPeriod === 'PM' ? 'AM' : 'PM'}." title="Currently ${soapSessionFields.startPeriod}; click to switch to ${soapSessionFields.startPeriod === 'PM' ? 'AM' : 'PM'}.">${soapSessionFields.startPeriod}</button>
                                 </div>
                                 <input id="soapPsychotherapyStartTime" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(startTimeText)}">
                             </div>
                             <div class="soap-session-info-item soap-session-info-item--inline">
                                 <label class="soap-session-info-label" for="soapPsychotherapyEndTimeInput" aria-label="Psychotherapy End Time" title="Psychotherapy End Time">End Time</label>
                                 <div class="soap-session-time-fields">
-                                    <input id="soapPsychotherapyEndTimeInput" class="setting-input soap-session-field soap-session-time-entry" data-session-field="endHour" data-session-time-input="end" type="text" inputmode="numeric" maxlength="5" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(soapSessionFields.endHour, soapSessionFields.endMinute))}" aria-label="Psychotherapy End Time" title="Psychotherapy End Time">
-                                    <select class="setting-input soap-session-field soap-session-period" data-session-field="endPeriod" aria-label="Psychotherapy End Time AM/PM" title="Psychotherapy End Time">
-                                        <option value="AM" ${soapSessionFields.endPeriod === 'AM' ? 'selected' : ''}>AM</option>
-                                        <option value="PM" ${soapSessionFields.endPeriod === 'PM' ? 'selected' : ''}>PM</option>
-                                    </select>
+                                    <input id="soapPsychotherapyEndTimeInput" class="setting-input soap-session-field soap-session-time-entry" data-session-field="endHour" data-session-time-input="end" type="text" inputmode="text" maxlength="10" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(soapSessionFields.endHour, soapSessionFields.endMinute, soapSessionFields.endHourPreserveWidth === true))}" aria-label="Psychotherapy End Time" title="Psychotherapy End Time">
+                                    <button type="button" class="setting-input soap-session-field soap-session-period soap-session-period-toggle" data-session-field="endPeriod" data-session-period-toggle="end" value="${soapSessionFields.endPeriod}" aria-label="Psychotherapy End Time AM/PM, currently ${soapSessionFields.endPeriod}. Click to switch to ${soapSessionFields.endPeriod === 'PM' ? 'AM' : 'PM'}." title="Currently ${soapSessionFields.endPeriod}; click to switch to ${soapSessionFields.endPeriod === 'PM' ? 'AM' : 'PM'}.">${soapSessionFields.endPeriod}</button>
                                 </div>
                                 <input id="soapPsychotherapyEndTime" class="soap-session-copy-value" type="hidden" value="${escapeGoalDraftHtml(endTimeText)}">
                             </div>
@@ -14466,8 +14493,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const physicalLocationCopy = document.getElementById('soapClientPhysicalLocation');
                 const sessionInformationCopy = document.getElementById('soapSessionInformationCopy');
                 if (serviceTypeCpt) serviceTypeCpt.value = String(fields.serviceTypeCpt || '');
-                if (startTime) startTime.value = formatPsychotherapyTime(fields.startHour, fields.startMinute, fields.startPeriod);
-                if (endTime) endTime.value = formatPsychotherapyTime(fields.endHour, fields.endMinute, fields.endPeriod);
+                if (startTime) startTime.value = formatPsychotherapyTime(fields.startHour, fields.startMinute, fields.startPeriod, fields.startHourPreserveWidth === true);
+                if (endTime) endTime.value = formatPsychotherapyTime(fields.endHour, fields.endMinute, fields.endPeriod, fields.endHourPreserveWidth === true);
                 const minutes = getPsychotherapyMinutes(fields);
                 if (actualMinutes) actualMinutes.value = minutes === null ? '' : `${minutes} minutes`;
                 if (participantsCopy) participantsCopy.value = fields.participantsNone ? 'None' : String(fields.participants || '').trim();
@@ -14480,6 +14507,18 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
             };
 
+            const updateSoapSessionPeriodToggle = (part, period) => {
+                const toggle = soapContentEl.querySelector(`[data-session-period-toggle="${part}"]`);
+                if (!toggle) return;
+                const selectedPeriod = period === 'PM' ? 'PM' : 'AM';
+                const nextPeriod = selectedPeriod === 'PM' ? 'AM' : 'PM';
+                const label = part === 'start' ? 'Psychotherapy Start Time' : 'Psychotherapy End Time';
+                toggle.value = selectedPeriod;
+                toggle.textContent = selectedPeriod;
+                toggle.setAttribute('aria-label', `${label} AM/PM, currently ${selectedPeriod}. Click to switch to ${nextPeriod}.`);
+                toggle.title = `Currently ${selectedPeriod}; click to switch to ${nextPeriod}.`;
+            };
+
             const updateDefaultEndPeriod = (fields) => {
                 if (fields.endPeriodManuallySet) return;
                 const startHour = Number.parseInt(fields.startHour, 10);
@@ -14488,8 +14527,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 fields.endPeriod = crossesElevenToTwelve
                     ? (fields.startPeriod === 'PM' ? 'AM' : 'PM')
                     : fields.startPeriod;
-                const endPeriodSelect = soapContentEl.querySelector('[data-session-field="endPeriod"]');
-                if (endPeriodSelect) endPeriodSelect.value = fields.endPeriod;
+                updateSoapSessionPeriodToggle('end', fields.endPeriod);
             };
 
             const updateSoapSessionInformationCollapseUi = (client, appointment) => {
@@ -14526,14 +14564,26 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 const combinedTimePart = input.dataset.sessionTimeInput;
                 if (combinedTimePart === 'start' || combinedTimePart === 'end') {
+                    const rawValue = String(input.value || '');
                     const cursor = input.selectionStart;
-                    const digitsBeforeCursor = String(input.value || '').slice(0, cursor ?? input.value.length).replace(/\D/g, '').length;
+                    const rawCursor = cursor ?? rawValue.length;
+                    const cursorAtEnd = rawCursor === rawValue.length;
+                    const cursorAfterColon = rawValue.indexOf(':') >= 0 && rawCursor > rawValue.indexOf(':');
+                    const digitsBeforeCursor = rawValue.slice(0, rawCursor).replace(/\D/g, '').length;
                     const parsedTime = parsePsychotherapyTimeEntry(input.value, eventType === 'change');
                     input.value = parsedTime.value;
                     fields[`${combinedTimePart}Hour`] = parsedTime.hour;
                     fields[`${combinedTimePart}Minute`] = parsedTime.minute;
+                    fields[`${combinedTimePart}HourPreserveWidth`] = parsedTime.preserveHourWidth === true;
+                    if (parsedTime.period && parsedTime.hour) {
+                        fields[`${combinedTimePart}Period`] = parsedTime.period;
+                        fields.endPeriodManuallySet = combinedTimePart === 'end';
+                        updateSoapSessionPeriodToggle(combinedTimePart, parsedTime.period);
+                    }
                     if (eventType === 'input' && Number.isInteger(cursor) && typeof input.setSelectionRange === 'function') {
-                        const formattedCursor = Math.min(input.value.length, digitsBeforeCursor + (digitsBeforeCursor > 2 ? 1 : 0));
+                        const formattedCursor = parsedTime.period || cursorAtEnd
+                            ? input.value.length
+                            : Math.min(input.value.length, digitsBeforeCursor + (cursorAfterColon || digitsBeforeCursor > 2 ? 1 : 0));
                         input.setSelectionRange(formattedCursor, formattedCursor);
                     }
                     updateDefaultEndPeriod(fields);
@@ -14546,6 +14596,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     }
                 } else if (fieldKey === 'startPeriod' || fieldKey === 'endPeriod') {
                     fields[fieldKey] = input.value === 'PM' ? 'PM' : 'AM';
+                    updateSoapSessionPeriodToggle(fieldKey === 'startPeriod' ? 'start' : 'end', fields[fieldKey]);
                     if (fieldKey === 'startPeriod') {
                         fields.endPeriodManuallySet = false;
                         updateDefaultEndPeriod(fields);
@@ -14834,6 +14885,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             });
             soapContentEl.addEventListener('click', (e) => {
                  const clickedButton = e.target.closest?.('button');
+                 if (clickedButton?.matches('.soap-session-period-toggle')) {
+                     clickedButton.value = clickedButton.value === 'PM' ? 'AM' : 'PM';
+                     saveSoapSessionField(clickedButton, 'change');
+                     return;
+                 }
                  if (clickedButton?.matches('.soap-treatment-goal-evidence-approve')) {
                      resolveTreatmentGoalProgressEvidenceSuggestion(clickedButton, true);
                      return;
@@ -14896,9 +14952,13 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         alert('Select an appointment before running an audit check.');
                         return;
                      }
+                     const scrollTop = soapContentEl.scrollTop;
                      appointment.auditCheck = runSoapAuditCheck(client, appointment);
                      markDirty();
                      renderSoap();
+                     requestAnimationFrame(() => {
+                         if (soapContentEl.isConnected) soapContentEl.scrollTop = scrollTop;
+                     });
                      return;
                  }
                  if (e.target.classList.contains('audit-manual-check')) {
@@ -14945,6 +15005,14 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                      if (!targetId) return;
                      const targetField = document.getElementById(targetId);
                      if (!targetField || !('value' in targetField)) return;
+                     if (targetId === 'interventionsAndPurposeNames') {
+                         const sourceField = document.getElementById('interventionsAndPurpose');
+                         targetField.value = formatInterventionNamesForCopy(sourceField?.value || '');
+                         if (!targetField.value) {
+                             alert('There are no intervention names to copy.');
+                             return;
+                         }
+                     }
                      const copyText = targetField instanceof HTMLSelectElement
                          ? (targetField.selectedOptions[0]?.text || targetField.value)
                          : targetField.value;

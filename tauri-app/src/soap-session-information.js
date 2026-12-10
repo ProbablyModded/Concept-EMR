@@ -75,31 +75,84 @@ export const formatSoapDateForDocumentation = value => {
         : text;
 };
 
-export const formatPsychotherapyTimeEntry = (hour, minute) => {
+export const formatPsychotherapyTimeEntry = (hour, minute, preserveHourWidth = false) => {
     const parsedHour = String(hour ?? '').replace(/\D/g, '').slice(0, 2);
     const parsedMinute = String(minute ?? '').replace(/\D/g, '').slice(0, 2);
     if (!parsedHour && !parsedMinute) return '';
-    const hourText = parsedHour ? parsedHour.padStart(2, '0') : '';
+    const hourText = parsedHour
+        ? (preserveHourWidth ? parsedHour : parsedHour.padStart(2, '0'))
+        : '';
     const minuteText = parsedMinute ? parsedMinute.padStart(2, '0') : '';
     if (!hourText) return `:${minuteText}`;
     return minuteText ? `${hourText}:${minuteText}` : hourText;
 };
 
 export const parsePsychotherapyTimeEntry = (value, commit = false) => {
-    const digits = String(value ?? '').replace(/\D/g, '').slice(0, 4);
-    let hour = digits.slice(0, 2);
-    let minute = digits.slice(2, 4);
-    if (commit) {
+    let text = String(value ?? '').trim();
+    let period;
+    const periodMatch = text.match(/([ap])(?:\.?\s*m)?\.?\s*$/i);
+    if (periodMatch) {
+        period = periodMatch[1].toUpperCase() === 'P' ? 'PM' : 'AM';
+        text = text.slice(0, periodMatch.index).trim();
+    }
+
+    const colonIndex = text.indexOf(':');
+    const hasColon = colonIndex >= 0;
+    let hour = '';
+    let minute = '';
+    let rawDigits = '';
+    if (hasColon) {
+        const timeParts = text.split(':');
+        if (timeParts.length === 2) {
+            hour = timeParts[0].replace(/\D/g, '').slice(0, 2);
+            minute = timeParts[1].replace(/\D/g, '').slice(0, 2);
+        }
+    } else {
+        rawDigits = text.replace(/\D/g, '').slice(0, 4);
+        if (rawDigits.length <= 2) {
+            hour = rawDigits;
+        } else if (rawDigits.length === 3) {
+            // Three digits use the familiar HMM shorthand (115 -> 1:15).
+            hour = rawDigits.slice(0, 1);
+            minute = rawDigits.slice(1, 3);
+        } else {
+            // Four digits use HHMM so 1137 -> 11:37 and 0234 -> 02:34.
+            hour = rawDigits.slice(0, 2);
+            minute = rawDigits.slice(2, 4);
+        }
+    }
+
+    if (commit || (period && hour && !minute)) {
+        if (hour && !minute) minute = '00';
         const parsedHour = Number.parseInt(hour, 10);
         const parsedMinute = Number.parseInt(minute, 10);
         hour = hour && Number.isInteger(parsedHour) && parsedHour >= 1 && parsedHour <= 12
-            ? String(parsedHour).padStart(2, '0')
+            ? (hour.length === 1 ? String(parsedHour) : String(parsedHour).padStart(2, '0'))
             : '';
         minute = minute && Number.isInteger(parsedMinute) && parsedMinute >= 0 && parsedMinute <= 59
             ? String(parsedMinute).padStart(2, '0')
             : '';
+        if (!hour || !minute) {
+            hour = '';
+            minute = '';
+        }
     }
-    return { hour, minute, value: formatPsychotherapyTimeEntry(hour, minute) };
+
+    const preserveHourWidth = hour.length === 1;
+    const formattedValue = !commit && !period && !hasColon && rawDigits.length === 3
+        ? rawDigits
+        : hasColon && hour && !minute && !commit && !period
+            ? `${hour}:`
+            : hasColon && hour && minute.length === 1 && !commit && !period
+                ? `${hour}:${minute}`
+                : formatPsychotherapyTimeEntry(hour, minute, preserveHourWidth);
+    return {
+        hour,
+        minute,
+        value: formattedValue,
+        ...(period ? { period } : {}),
+        ...(preserveHourWidth ? { preserveHourWidth: true } : {})
+    };
 };
 
 export const getClientPhysicalLocations = client => {
