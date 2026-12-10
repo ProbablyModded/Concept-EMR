@@ -14,6 +14,7 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /const getSortedMainBankClients = \(clients\) => clients\.slice\(\)\.sort/);
         assert.match(html, /getSortedMainBankClients\(getMainBankClients\(\)\)/);
         assert.match(html, /return rightAppointment - leftAppointment/);
+        assert.doesNotMatch(html, /mainBankCount|client-section-count|mainBankCountLabel/);
         assert.doesNotMatch(html, /sortClientsBtn/);
         assert.doesNotMatch(html, /reorderVisibleClientSlots\(sortedMainIds\)/);
     });

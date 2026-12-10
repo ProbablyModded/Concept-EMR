@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.23</title>
+    <title>SmartEMR v4.0.24</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -568,12 +568,6 @@
             color: #ffffff;
             font-size: 0.78rem;
             font-weight: 700;
-        }
-
-        .client-section-count {
-            font-size: 0.78rem;
-            color: var(--text-color-secondary);
-            font-weight: 600;
         }
 
         .client-sort-control {
@@ -4143,7 +4137,6 @@
                                 <span>Main Bank</span>
                             </div>
                             <div class="client-section-header-actions">
-                                <span id="mainBankCount" class="client-section-count">0 clients</span>
                                 <label class="client-sort-control">
                                     <span class="client-sort-label">Sort by</span>
                                     <select id="clientSortSelect" class="client-sort-select" aria-label="Sort clients by">
@@ -5453,7 +5446,6 @@
             const todaySessionsListEl = document.getElementById('todaySessionsList');
             const todaySessionsCountEl = document.getElementById('todaySessionsCount');
             const clearTodaySessionsBtn = document.getElementById('clearTodaySessionsBtn');
-            const mainBankCountEl = document.getElementById('mainBankCount');
             const mainBankSearchInput = document.getElementById('mainBankSearchInput');
             const clearMainBankSearchBtn = document.getElementById('clearMainBankSearchBtn');
             const addClientBtn = document.getElementById('addClientBtn');
@@ -11208,11 +11200,6 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 clearMainBankSearchBtn.classList.toggle('hidden', !clientSearchQuery);
                 todaySessionsCountEl.textContent = String(todayClients.length);
                 clearTodaySessionsBtn.disabled = todayClients.length === 0;
-
-                const mainBankCountLabel = searchQuery
-                    ? `${filteredMainBankClients.length} of ${mainBankClients.length} clients`
-                    : `${mainBankClients.length} client${mainBankClients.length === 1 ? '' : 's'}`;
-                mainBankCountEl.textContent = mainBankCountLabel;
 
                 todaySessionsListEl.innerHTML = todayClients.length > 0
                     ? todayClients.map((client, index) => renderClientCard(client, 'today', index)).join('')
