@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} accepts flexible time formats in Session Information and adds a compact AM/PM toggle. The Audit Check recognizes a completed Mental Status Exam and preserves the SOAP panel's scroll position. Interventions and Purpose includes a separate comma-separated intervention-name copy control alongside full-section copy.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} removes the Main Bank client count so searching no longer displays filtered-versus-total counts. Existing note data is preserved.
 
             Existing note data is preserved.
           releaseDraft: true
