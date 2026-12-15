@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} formats Intake Copy All as a plain-text note with Session Information and the clinician signature. Treatment Plan's Import Intake Note now includes only intake prompts. Existing intake data is preserved.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds a prescribed treatment frequency to Treatment Plans and an optional SOAP section. SOAP generation requires a frequency when the client's EHR configuration includes the section.
           releaseDraft: true
           prerelease: false
 

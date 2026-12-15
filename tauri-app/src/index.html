@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.25</title>
+    <title>SmartEMR v4.0.26</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -4265,6 +4265,14 @@
                         </div>
                         <label for="clientPresentingProblem" style="font-weight: 600; color: var(--text-color-primary); display: block; margin: 12px 0 8px;">Presenting Problem</label>
                         <textarea id="clientPresentingProblem" placeholder="Enter or generate the client's presenting problem..." style="width: 100%; min-height: 100px; padding: 8px; border: 1px solid var(--input-border); border-radius: 4px; font-size: 14px; font-family: inherit; background-color: var(--input-bg); color: var(--input-text); resize: vertical;" disabled></textarea>
+                        <label for="clientPrescribedFrequency" style="font-weight: 600; color: var(--text-color-primary); display: block; margin: 12px 0 8px;">Prescribed Frequency of Treatment</label>
+                        <select id="clientPrescribedFrequency" class="setting-input" disabled>
+                            <option value="">Select frequency</option>
+                            <option value="2x/week">2x/week</option>
+                            <option value="Weekly">Weekly</option>
+                            <option value="Bi-weekly">Bi-weekly</option>
+                            <option value="Monthly">Monthly</option>
+                        </select>
                     </div>
             <div style="padding: 10px; border-bottom: 1px solid var(--panel-border);">
                 <label style="margin-bottom: 0.25rem; font-weight: 600; display: block;">Client Modality Lens (SOAP Default)</label>
@@ -5529,6 +5537,7 @@
             const clientDiagnosesListEl = document.getElementById('clientDiagnosesList');
             const addDiagnosisBtn = document.getElementById('addDiagnosisBtn');
             const clientPresentingProblemEl = document.getElementById('clientPresentingProblem');
+            const clientPrescribedFrequencyEl = document.getElementById('clientPrescribedFrequency');
             const sessionInfoEl = document.getElementById('sessionInfo');
             const auditProofSymptomsEl = document.getElementById('auditProofSymptoms');
             const auditProofFunctionalEl = document.getElementById('auditProofFunctional');
@@ -8920,6 +8929,17 @@
                 return `${hourText}:${String(parsedMinute).padStart(2, '0')} ${period === 'PM' ? 'PM' : 'AM'}`;
             };
 
+            const PRESCRIBED_FREQUENCY_OPTIONS = ['2x/week', 'Weekly', 'Bi-weekly', 'Monthly'];
+            const normalizePrescribedFrequency = (value) => PRESCRIBED_FREQUENCY_OPTIONS.find(
+                option => option.toLowerCase() === String(value || '').trim().toLowerCase()
+            ) || '';
+            const getClientPrescribedFrequency = (client) => normalizePrescribedFrequency(client?.prescribedFrequency);
+            const getSoapPrescribedFrequency = (client, appointment) => (
+                Object.prototype.hasOwnProperty.call(appointment?.soap || {}, 'prescribedFrequency')
+                    ? normalizePrescribedFrequency(appointment.soap.prescribedFrequency)
+                    : getClientPrescribedFrequency(client)
+            );
+
             const SOAP_CLIENT_REQUIREMENT_LABELS = {
                 soapPlatform: 'a SOAP platform',
                 preferredPronouns: 'preferred pronouns',
@@ -8931,6 +8951,9 @@
             const getMissingSoapClientRequirements = (client, appointment = null) => {
                 const missing = [];
                 if (!getClientSoapPlatform(client)) missing.push('soapPlatform');
+                if (isSoapPlatformSectionEnabled(client, 'prescribedFrequency') && !getClientPrescribedFrequency(client)) {
+                    missing.push('prescribedFrequency');
+                }
                 if (!hasAssignedClientSessionType(client)) {
                     missing.push('sessionType');
                     return missing;
@@ -8972,7 +8995,10 @@
                 const locationRequirement = requiresPhysicalLocation
                     ? "select the client's physical location in Session Information"
                     : '';
-                const requirements = [profileRequirement, instructionRequirement, locationRequirement].filter(Boolean).join('; ');
+                const frequencyRequirement = missingRequirements.includes('prescribedFrequency')
+                    ? 'select a Prescribed Frequency of Treatment in the Treatment Plan'
+                    : '';
+                const requirements = [profileRequirement, instructionRequirement, locationRequirement, frequencyRequirement].filter(Boolean).join('; ');
                 return `Before generating a SOAP note, ${requirements || 'complete the required client information'}.`;
             };
 
@@ -11967,6 +11993,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 goalGeneratorModalityOther = clientLens.other || '';
                 renderCustomInstructionsModalities();
                 renderClientDiagnoses(client);
+                clientPrescribedFrequencyEl.disabled = !client;
+                clientPrescribedFrequencyEl.value = getClientPrescribedFrequency(client);
                 clientPresentingProblemEl.disabled = !client;
                 clientPresentingProblemEl.value = client ? client.presentingProblem || '' : '';
                 clientPresentingProblemEl.placeholder = client
@@ -12222,6 +12250,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     presentingProblem,
                     sessionFocus: soap.sessionFocus,
                     treatmentPlan: formatTreatmentPlanCopyText(client),
+                    prescribedFrequency: getSoapPrescribedFrequency(client, appointment),
                     treatmentGoalProgress: formatTreatmentGoalProgressCopyText(client, appointment),
                     diagnosticSupport: soap.diagnosticSupport,
                     medicalNecessity: soap.medicalNecessity || getAuditProofingData(appointment).medicalNecessity,
@@ -12811,6 +12840,13 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         </div>
                         <textarea id="soapTreatmentPlan" class="soap-textarea soap-static-textarea" readonly autocorrect="off" autocapitalize="off" spellcheck="true">${escapeGoalDraftHtml(formatTreatmentPlanCopyText(client) || 'No active treatment plan goals recorded.')}</textarea>
                         ${renderSoapTreatmentPlanCopyControls(client)}
+                    </div>
+                    <div class="soap-support-block" data-soap-section-key="prescribedFrequency">
+                        <div class="soap-support-header">
+                            <span>Prescribed Frequency</span>
+                            ${renderSoapCopyButton('soapPrescribedFrequency', 'Prescribed Frequency')}
+                        </div>
+                        <textarea id="soapPrescribedFrequency" class="soap-textarea soap-static-textarea" readonly>${escapeGoalDraftHtml(getSoapPrescribedFrequency(client, appointment))}</textarea>
                     </div>
                     <div class="soap-support-block" data-soap-section-key="treatmentGoalProgress">
                         <div class="soap-support-header">
@@ -13623,6 +13659,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     physicalLocation: '',
                     soapPlatformId: '',
                     treatmentPlanStartDate: '',
+                    prescribedFrequency: '',
                     sessionType: 'individual',
                     sessionTypeAssigned: false,
                     preferredPronouns: {
@@ -14536,6 +14573,14 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const removeButton = event.target.closest?.('.remove-client-diagnosis-btn');
                 if (!removeButton) return;
                 removeClientDiagnosis(removeButton.dataset.diagnosisId);
+            });
+            clientPrescribedFrequencyEl.addEventListener('change', () => {
+                const client = findClient(selectedClientId);
+                if (!client) return;
+                client.prescribedFrequency = normalizePrescribedFrequency(clientPrescribedFrequencyEl.value);
+                markDirty();
+                renderSoap();
+                updateGenerateNoteButtonState();
             });
             clientPresentingProblemEl.addEventListener('input', () => {
                 const client = findClient(selectedClientId);
@@ -15549,6 +15594,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 { key: 'presentingProblem', label: 'Presenting Problem', description: 'The Presenting Problem copied directly from the client’s Treatment Goals record.' },
                 { key: 'sessionFocus', label: 'Session Focus', description: 'A concise, AI-generated summary of how the presenting problem appeared in this session.' },
                 { key: 'treatmentPlan', label: 'Treatment Plan', description: 'Active treatment goals and objectives, with copy controls for the full plan or each item.' },
+                { key: 'prescribedFrequency', label: 'Prescribed Frequency', description: 'The treatment frequency from the client’s Treatment Plan. Required before generating notes when enabled.' },
                 { key: 'treatmentGoalProgress', label: 'Treatment Goal Progress', description: 'Progress rating and clinician-reviewed, session-supported evidence suggestions for each active treatment goal and objective.' },
                 { key: 'diagnosticSupport', label: 'Diagnostic Support', description: 'Diagnosis-specific support tied to the current session record.' },
                 { key: 'medicalNecessity', label: 'Medical Necessity', description: 'A concise evidence bridge that prioritizes a non-SUD mental health diagnosis when it co-occurs with SUD, using only session-supported clinical need.' },
@@ -15571,6 +15617,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 'diagnosisWithoutSubstantiation',
                 'sessionFocus',
                 'treatmentPlan',
+                'prescribedFrequency',
                 'interventionsAndPurpose',
                 'treatmentGoalProgress',
                 'sessionInformation',
@@ -15606,7 +15653,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 id: SOAP_PLATFORM_DEFAULT_ID,
                 name: 'Standard',
                 sessionInformationDefaults: { ...DEFAULT_SOAP_SESSION_INFORMATION_INCLUSION },
-                sections: SOAP_PLATFORM_DEFAULT_ORDER.map(key => ({ key, enabled: true }))
+                sections: SOAP_PLATFORM_DEFAULT_ORDER.map(key => ({ key, enabled: key !== 'prescribedFrequency' }))
             });
 
             const getDefaultSoapPlatforms = () => [createDefaultSoapPlatform()];
@@ -15665,7 +15712,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         // Do not add newly introduced output sections to an existing
                         // platform automatically. This keeps existing platform layouts
                         // and notes stable until the clinician enables the new option.
-                        enabled: key === 'mentalStatusExam'
+                        enabled: key === 'mentalStatusExam' || key === 'prescribedFrequency'
                             ? false
                             : (!hasPersistedSectionOrder || !SOAP_PLATFORM_NEW_OPTION_KEYS.has(key))
                     });
@@ -16397,6 +16444,9 @@ Requirements:
                 // values when a new core SOAP note replaces the current one.
                 appointment.soap.supportFieldsVersion = 2;
                 appointment.soap.clientPresentingProblem = String(client?.presentingProblem || '');
+                if (isSoapPlatformSectionEnabled(client, 'prescribedFrequency')) {
+                    appointment.soap.prescribedFrequency = getClientPrescribedFrequency(client);
+                }
                 delete appointment.soap.diagnosticSupport;
                 delete appointment.soap.medicalNecessity;
                 delete appointment.soap.presentingProblem;
@@ -19478,7 +19528,7 @@ This error cannot be fixed within this application's code; it requires a configu
                     id: createSoapPlatformId(),
                     name,
                     sessionInformationDefaults: { ...DEFAULT_SOAP_SESSION_INFORMATION_INCLUSION },
-                    sections: SOAP_PLATFORM_DEFAULT_ORDER.map(key => ({ key, enabled: true }))
+                    sections: SOAP_PLATFORM_DEFAULT_ORDER.map(key => ({ key, enabled: key !== 'prescribedFrequency' }))
                 };
                 data.soapPlatforms.push(platform);
                 activeSoapPlatformId = platform.id;
