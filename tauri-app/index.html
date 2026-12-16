@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.26</title>
+    <title>SmartEMR v4.0.27</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -12179,7 +12179,14 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             const formatTreatmentGoalProgressCopyText = (client, appointment) => getTreatmentGoalProgressItems(client)
                 .map(item => {
                     const progress = getTreatmentGoalProgressEntry(appointment, item.id);
-                    return `${item.label}\nGoal / Objective Addressed: ${item.text}\nProgress: ${getTreatmentGoalProgressLabel(progress.progress)}\nSupporting Evidence: ${String(progress.supportingEvidence || '').trim()}`;
+                    const evidence = String(progress.supportingEvidence || '').trim();
+                    const lines = [
+                        item.label,
+                        `Goal / Objective Addressed: ${item.text}`,
+                        `Progress: ${getTreatmentGoalProgressLabel(progress.progress)}`
+                    ];
+                    if (evidence) lines.push(`Supporting Evidence: ${evidence}`);
+                    return lines.join('\n');
                 })
                 .join('\n\n');
             const getSoapSessionInformationValues = (client, appointment) => {

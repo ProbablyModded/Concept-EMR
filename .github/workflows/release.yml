@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds a prescribed treatment frequency to Treatment Plans and an optional SOAP section. SOAP generation requires a frequency when the client's EHR configuration includes the section.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} omits empty Supporting Evidence lines from Treatment Goal Progress when copying a complete SOAP note.
           releaseDraft: true
           prerelease: false
 
