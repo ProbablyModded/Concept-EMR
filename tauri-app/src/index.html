@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.29</title>
+    <title>SmartEMR v4.0.30</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -5317,6 +5317,7 @@
     <script type="module">
         import { invoke } from '@tauri-apps/api/core';
         import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+        import { getSoapAuditInterventionText, hasDocumentedSoapInterventions } from '/src/soap-audit-interventions.js';
         import {
             isOpenAITextModel, openAIReasoningEfforts, chooseOpenAIModel,
             openAIStatusMessage, requestOpenAIJson
@@ -7635,7 +7636,7 @@
                     o: (soap.o || '').trim(),
                     a: (soap.a || '').trim(),
                     p: (soap.p || '').trim(),
-                    i: (soap.interventions || '').trim(),
+                    i: getSoapAuditInterventionText(soap),
                     medicalNecessity: (soap.medicalNecessity || auditProofing.medicalNecessity || '').trim()
                 };
 
@@ -7678,7 +7679,7 @@
                     },
                     {
                         label: 'Interventions documented',
-                        pass: sectionText.i.length >= 12 && sectionText.i.toLowerCase() !== 'no interventions identified.',
+                        pass: hasDocumentedSoapInterventions(soap),
                         remedy: 'List techniques used today (for example CBT, reframing, exposure, grounding, psychoeducation) and client response.'
                     },
                     {
