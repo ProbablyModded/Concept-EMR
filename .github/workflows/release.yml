@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} omits empty Supporting Evidence lines from Treatment Goal Progress when copying a complete SOAP note.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} improves intervention detection and Interventions and Purpose generation from documented Objective actions. Failed refreshes show an inline status.
           releaseDraft: true
           prerelease: false
 
