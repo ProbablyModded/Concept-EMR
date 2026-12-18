@@ -611,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "client-records"
-version = "4.0.31"
+version = "4.0.32"
 dependencies = [
  "aes-gcm",
  "argon2",

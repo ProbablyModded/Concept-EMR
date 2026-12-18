@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.31</title>
+    <title>SmartEMR v4.0.32</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -4655,6 +4655,7 @@
                                 <option value="fast">Fast</option>
                             </select>
                             <small>Fast may cost more per token and depends on model and project availability.</small>
+                            <small id="openaiPromptVersionLabel" style="display: block;"></small>
                         </div>
                     </div>
 
@@ -5325,6 +5326,10 @@
     <script type="module">
         import { invoke } from '@tauri-apps/api/core';
         import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+        import {
+            OPENAI_PROMPT_VERSION, buildOpenAICoreSoapPrompt, buildOpenAITreatmentPlanPrompt,
+            buildOpenAITaskPrompt, getOpenAIResponseSchema
+        } from '/src/openai-prompts.js';
         import { getSoapAuditInterventionText, hasDocumentedSoapInterventions } from '/src/soap-audit-interventions.js';
         import {
             isOpenAITextModel, openAIReasoningEfforts, chooseOpenAIModel,
@@ -5772,6 +5777,8 @@
             const openaiModelInput = document.getElementById('openaiModelInput');
             const openaiEffortInput = document.getElementById('openaiEffortInput');
             const openaiServiceTierInput = document.getElementById('openaiServiceTierInput');
+            document.getElementById('openaiPromptVersionLabel').textContent = 'Prompt set ' + OPENAI_PROMPT_VERSION;
+
             openaiServiceTierInput.value = localStorage.getItem('openaiServiceTier') === 'fast' ? 'fast' : 'default';
             openaiServiceTierInput.addEventListener('change', () => {
                 localStorage.setItem('openaiServiceTier', openaiServiceTierInput.value);
@@ -9780,7 +9787,15 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 if (apiProvider === 'openai') {
                     if (!openaiApiKey || !selectedModel) throw new Error('Please connect OpenAI in Settings first.');
-                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, goalGenerationSystemPrompt, userPrompt, openaiServiceTierInput.value, reportOpenAIServiceTier);
+                    const guidance = buildInstructionGuidanceBlock(
+                        data?.aiInstructions?.treatmentGoalsPromptSections || getDefaultTreatmentGoalInstructionSections(),
+                        TREATMENT_GOAL_INSTRUCTION_SECTION_DEFS
+                    );
+                    const content = await requestOpenAIJson(
+                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value,
+                        buildOpenAITreatmentPlanPrompt(guidance), userPrompt,
+                        openaiServiceTierInput.value, reportOpenAIServiceTier, getOpenAIResponseSchema('treatmentPlan')
+                    );
                     return extractJsonObject(content);
                 }
 
@@ -9843,7 +9858,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 throw new Error('Invalid API provider selected.');
             };
 
-            const requestJsonObjectFromCurrentProvider = async (systemPrompt, userPrompt) => {
+            const requestJsonObjectFromCurrentProvider = async (systemPrompt, userPrompt, task = 'supportFields') => {
                 if (!selectedModel) {
                     throw new Error('Please connect to a provider and select a model in Settings.');
                 }
@@ -9875,7 +9890,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 if (apiProvider === 'openai') {
                     if (!openaiApiKey || !selectedModel) throw new Error('Please connect OpenAI in Settings first.');
-                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt, openaiServiceTierInput.value, reportOpenAIServiceTier);
+                    const content = await requestOpenAIJson(
+                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value,
+                        buildOpenAITaskPrompt(task, systemPrompt), userPrompt,
+                        openaiServiceTierInput.value, reportOpenAIServiceTier, getOpenAIResponseSchema(task)
+                    );
                     return extractJsonObject(content);
                 }
 
@@ -9986,7 +10005,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const userPrompt = `Objective bullet points:\n${objectiveItems.map(item => `- ${item}`).join('\n')}\n\nReturn only JSON in the form {"ordered_items":["exact original bullet 1","exact original bullet 2"]}.`;
                 const systemPrompt = 'Reorder the provided Objective bullet points into a more logical grouped order. Return every original bullet exactly once. Keep each bullet text exactly as provided aside from optional leading bullet characters. Do not rewrite, summarize, merge, split, or add headings.';
 
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'objectiveOrder');
                 const orderedItems = normalizeObjectiveOrderFromAiPayload(objectiveItems, aiPayload);
                 if (orderedItems.length !== objectiveItems.length) {
                     throw new Error('AI response did not preserve the original Objective bullets exactly.');
@@ -10308,7 +10327,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     'Return only JSON exactly as {"objective_groups":[{"group_id":"G1","label":"Cannabis Cessation","item_ids":["O2","S1"],"recommended_keep_ids":["O2"]}]}. '
                 ].join(' ');
                 const userPrompt = `Objective options to categorize. Every listed ID must appear in exactly one topic group:\n${objectiveContext}\n\nReturn only the required JSON. The recommended_keep_ids are the options that should start checked; the clinician can change any text and select more than one option in a group.`;
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'objectiveGroups');
                 return normalizeObjectiveRedundancyGroupsFromAi(reviewItems, aiPayload);
             };
 
@@ -10786,7 +10805,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const diagnosisContext = diagnoses.map((diagnosis, index) => `${index + 1}. ${diagnosis}`).join('\n');
                 const systemPrompt = `You are a behavioral-health documentation assistant writing chart-ready Diagnostic Support. Use only facts explicitly documented in the supplied current-session record. Create one separate entry for every listed clinician-entered diagnosis and preserve each diagnosis label exactly as provided. Each entry must contain a sentences array with 3-4 concise, complete sentences in total when that much diagnosis-specific material is documented: include session-specific evidence only when explicitly documented, then describe the documented interventions, support, or treatment focus that addressed the diagnosis. If no specific evidence appeared in the session, omit the evidence sentence rather than inventing it or writing a filler statement about missing evidence. Do not pad with generic diagnostic descriptions. Do not diagnose, reassess, substantiate, validate, deny, or critique the diagnosis. Do not evaluate whether criteria are met. Do not mention missing duration, pervasiveness, somatic symptoms, bereavement, diagnostic sufficiency, or any other criteria gap. Never say the record is insufficient to substantiate a diagnosis. Do not invent symptoms, duration, severity, impairment, risk, treatment response, progress, intervention delivery, or client participation. If no diagnosis-specific intervention or support was documented, include only the shortest truthful diagnosis-specific content available instead of padding. Use the locked chart terms: refer to the client as "Ct" and the clinician as "Writer"; for couple sessions use assigned member names/pronouns and the collective grammar rule. Never write "the client," "client," "the clinician," or "clinician" in the generated support text. ${SOAP_SESSION_NOTE_PROSE_GUIDANCE} Return only JSON exactly as {"diagnostic_support":[{"diagnosis":"F01.01 Example Diagnosis","sentences":["...","...","..."]}]} .`;
                 const userPrompt = `Documented diagnoses (treatment anchors):\n${diagnosisContext}\n\nComplete documented session record:\n${buildDiagnosticSupportSessionContext(client, appointment)}\n\nFor each diagnosis, write one separate Diagnostic Support entry with the diagnosis label and a sentences array. Aim for 3-4 total sentences per diagnosis using only documented session evidence and interventions/support; omit the evidence sentence when no specific evidence is documented, and do not add filler. Return only JSON in the required form.`;
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'diagnosticSupport');
                 const diagnosticSupport = normalizeDiagnosticSupportFromAi(aiPayload);
                 if (!diagnosticSupport) {
                     throw new Error('AI returned an empty Diagnostic Support statement.');
@@ -10803,7 +10822,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const diagnosisContext = diagnoses.map((diagnosis, index) => `${index + 1}. ${diagnosis}`).join('\n');
                 const systemPrompt = `You are a behavioral-health documentation assistant writing one concise, chart-ready Medical Necessity statement. Use only facts explicitly documented in the supplied current-session record and treatment context. ${SOAP_SESSION_NOTE_PROSE_GUIDANCE} ${SOAP_MEDICAL_NECESSITY_GUIDANCE} Do not explain or assess diagnostic criteria or discuss whether a diagnosis is substantiated. Return only JSON exactly as {"medical_necessity":"..."}.`;
                 const userPrompt = `Documented diagnoses (treatment anchors):\n${diagnosisContext}\n\nActive treatment plan context (not evidence that a goal was addressed today):\n${getActiveTreatmentPlanNecessityContext(client)}\n\nComplete documented session record:\n${buildDiagnosticSupportSessionContext(client, appointment)}\n\nApply the Medical Necessity guidance and return only JSON in the required form.`;
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'medicalNecessity');
                 const medicalNecessity = normalizeMedicalNecessityFromAi(aiPayload);
                 if (!medicalNecessity) {
                     throw new Error('AI returned an empty Medical Necessity statement.');
@@ -10815,7 +10834,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const documentedPresentingProblem = String(client?.presentingProblem || '').trim();
                 const systemPrompt = `You are a behavioral-health documentation assistant writing one concise, chart-ready Session Focus statement for a SOAP note. Combine the documented presenting problem with the clinical problem evidenced in the complete current-session record. Describe how the presenting problem appeared in today\'s session using only explicitly documented facts. Do not diagnose, invent symptoms, severity, duration, impairment, risk, interventions, response, progress, or history. Do not list techniques or repeat the SOAP note. Keep it to 1-2 sentences, ideally 25-45 words and never more than 55 words. If the documented presenting problem is not reflected in today\'s record, state only the documented connection that is supported and do not imply unobserved symptoms. ${SOAP_SESSION_NOTE_PROSE_GUIDANCE} Return only JSON exactly as {"session_focus":"..."}.`;
                 const userPrompt = `Documented Presenting Problem (treatment context):\n${documentedPresentingProblem || '- Not documented'}\n\nComplete documented session record:\n${buildDiagnosticSupportSessionContext(client, appointment)}\n\nWrite one concise Session Focus statement that describes the current session in the context of the documented presenting problem. Return only JSON in the required form.`;
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'sessionFocus');
                 const sessionFocus = normalizeSoapSessionFocusFromAi(aiPayload);
                 if (!sessionFocus) {
                     throw new Error('AI returned an empty Session Focus statement.');
@@ -10906,7 +10925,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     + '\n\nComplete documented session record:\n'
                     + buildDiagnosticSupportSessionContext(client, appointment)
                     + `\n\nRequested fields: ${[...requested].join(', ')}. Write only the requested fields, keep them separate, and return only the required JSON.`;
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'supportFields');
                 const result = {
                     sessionFocus: requested.has('sessionFocus') ? normalizeSoapSessionFocusFromAi(aiPayload) : '',
                     diagnosticSupport: requested.has('diagnosticSupport') ? normalizeDiagnosticSupportFromAi(aiPayload) : '',
@@ -11095,7 +11114,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     + '\n\nTreatment context:\n' + getActiveTreatmentPlanNecessityContext(client)
                     + '\n\nClient instructions:\n' + getInstructionsContext(client, appointment);
                 try {
-                    const payload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                    const payload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'interventionPurpose');
                     return normalizeInterventionsAndPurposeFromAi(payload)
                         || getDocumentedInterventionsPurposeFallback(client, appointment);
                 } catch (error) {
@@ -11113,7 +11132,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     + '\n\nClient instructions:\n' + getInstructionsContext(client, appointment)
                     + '\n\nTreatment context, when directly connected to the action:\n' + getActiveTreatmentPlanNecessityContext(client);
                 try {
-                    const payload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                    const payload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'interventionEvidence');
                     const supported = getSupportedInterventionPurposes(payload, objective);
                     const formatted = normalizeInterventionsAndPurposeFromAi({ interventions_and_purpose: supported });
                     if (formatted) return formatted;
@@ -11259,7 +11278,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const userPrompt = `Objective Section:\n${objectiveText || '- None'}\n\nAllowed Intervention Bank:\n${bankContext}\n\nRead each documented therapeutic action. Match actions to the most specific supported bank entry, including descriptions that use different words. A named technique or a clear description of its use counts. Return all distinct supported matches, up to ${OBJECTIVE_INTERVENTION_MAX_COUNT}. Return fewer when the record supports fewer. Return only JSON as {"interventions":[{"name":"exact bank entry","support":"explicit|direct|strong"}]}.`;
                 const systemPrompt = 'Match documented therapeutic actions in SOAP Objective to the allowed intervention bank. Consider the action and its target together. For example, helping Ct separate identity from anxiety may support externalization. Exploring recurring attachment expectations may support exploration of attachment patterns. Use exact bank names. Exclude topics, future plans, and techniques that were only considered.';
 
-                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt, 'interventionBank');
                 const aiInterventions = Array.isArray(aiPayload?.interventions)
                     ? aiPayload.interventions
                     : Array.isArray(aiPayload?.matches)
@@ -16990,9 +17009,14 @@ Requirements:
                 const userPrompt = `- **Session Information (This Session):**\n${appointmentSessionInfo}${treatmentGoalsContext}${candidateObjectivesContext}${interventionContext}${auditProofingContext}${modalityLensContext}${instructionsContext}`;
 
                 try {
+                    const guidance = buildInstructionGuidanceBlock(
+                        data?.aiInstructions?.soapPromptSections || getDefaultSoapInstructionSections(),
+                        SOAP_INSTRUCTION_SECTION_DEFS
+                    );
                     const content = await requestOpenAIJson(
-                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt,
-                        openaiServiceTierInput.value, reportOpenAIServiceTier
+                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value,
+                        buildOpenAICoreSoapPrompt(guidance, SOAP_OBJECTIVE_SUGGESTION_MIN_COUNT + '–' + SOAP_OBJECTIVE_SUGGESTION_MAX_COUNT),
+                        userPrompt, openaiServiceTierInput.value, reportOpenAIServiceTier, getOpenAIResponseSchema('coreSoap')
                     );
                     const soapData = JSON.parse(content);
 
