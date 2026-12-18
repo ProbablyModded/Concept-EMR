@@ -29,7 +29,7 @@ for (const path of ['index.html', 'src/index.html']) {
         assert.match(html, /const getObjectiveRedundancySuggestionItems =/);
         assert.match(html, /const buildObjectiveRedundancyReviewData =/);
         assert.match(html, /const fetchObjectiveRedundancyReviewFromAI =/);
-        assert.match(html, /requestJsonObjectFromCurrentProvider\(systemPrompt, userPrompt\)/);
+        assert.match(html, /requestJsonObjectFromCurrentProvider\(systemPrompt, userPrompt, /);
         assert.match(html, /const prepareObjectiveRedundancyReview = async/);
         assert.match(html, /appointment\.soap\.objectiveRedundancyReview = \{/);
         assert.match(html, /const completeGeneratedSoapNote = async/);

@@ -22,11 +22,13 @@ export function chooseOpenAIModel(models, saved) {
         .find(id => models.includes(id)) || models[0] || '';
 }
 
-export function buildOpenAIJsonRequest(model, effort, system, user, serviceTier = 'default') {
+export function buildOpenAIJsonRequest(model, effort, system, user, serviceTier = 'default', responseSchema) {
     const payload = {
         model,
         input: [{ role: 'system', content: system }, { role: 'user', content: user }],
-        text: { format: { type: 'json_object' } },
+        text: { format: responseSchema
+            ? { type: 'json_schema', name: responseSchema.name, strict: true, schema: responseSchema.schema }
+            : { type: 'json_object' } },
         store: false,
         service_tier: serviceTier === 'fast' ? 'fast' : 'default'
     };
@@ -53,11 +55,11 @@ export function openAIStatusMessage(status, code) {
     return 'OpenAI request failed (HTTP ' + status + ').';
 }
 
-export async function requestOpenAIJson(fetchImpl, key, model, effort, system, user, serviceTier = 'default', onServiceTier) {
+export async function requestOpenAIJson(fetchImpl, key, model, effort, system, user, serviceTier = 'default', onServiceTier, responseSchema) {
     const response = await fetchImpl('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify(buildOpenAIJsonRequest(model, effort, system, user, serviceTier))
+        body: JSON.stringify(buildOpenAIJsonRequest(model, effort, system, user, serviceTier, responseSchema))
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(openAIStatusMessage(response.status, data?.error?.code));
