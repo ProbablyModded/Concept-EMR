@@ -22,12 +22,13 @@ export function chooseOpenAIModel(models, saved) {
         .find(id => models.includes(id)) || models[0] || '';
 }
 
-export function buildOpenAIJsonRequest(model, effort, system, user) {
+export function buildOpenAIJsonRequest(model, effort, system, user, serviceTier = 'default') {
     const payload = {
         model,
         input: [{ role: 'system', content: system }, { role: 'user', content: user }],
         text: { format: { type: 'json_object' } },
-        store: false
+        store: false,
+        service_tier: serviceTier === 'fast' ? 'fast' : 'default'
     };
     if (openAIReasoningEfforts(model).includes(effort)) payload.reasoning = { effort };
     return payload;
@@ -52,17 +53,18 @@ export function openAIStatusMessage(status, code) {
     return 'OpenAI request failed (HTTP ' + status + ').';
 }
 
-export async function requestOpenAIJson(fetchImpl, key, model, effort, system, user) {
+export async function requestOpenAIJson(fetchImpl, key, model, effort, system, user, serviceTier = 'default', onServiceTier) {
     const response = await fetchImpl('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify(buildOpenAIJsonRequest(model, effort, system, user))
+        body: JSON.stringify(buildOpenAIJsonRequest(model, effort, system, user, serviceTier))
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(openAIStatusMessage(response.status, data?.error?.code));
     if (data.status === 'incomplete' || data.status === 'failed') {
         throw new Error('OpenAI did not complete the response. Try a lower reasoning strength or another model.');
     }
+    if (typeof onServiceTier === 'function') onServiceTier(data.service_tier);
     const output = openAIOutputText(data);
     if (!output.trim()) throw new Error('OpenAI returned no text. Check the model and reasoning strength.');
     return output;

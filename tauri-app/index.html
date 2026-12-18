@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.30</title>
+    <title>SmartEMR v4.0.31</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -4648,6 +4648,14 @@
                                 <option value="auto">Model default</option>
                             </select>
                         </div>
+                        <div>
+                            <label for="openaiServiceTierInput" style="margin-bottom: 0.25rem; font-weight: 600; display: block;">Processing speed</label>
+                            <select id="openaiServiceTierInput" style="border: 1px solid var(--input-border); border-radius: 6px; padding: 8px; width: 100%; background-color: var(--input-bg); color: var(--input-text);">
+                                <option value="default">Standard</option>
+                                <option value="fast">Fast</option>
+                            </select>
+                            <small>Fast may cost more per token and depends on model and project availability.</small>
+                        </div>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 1rem;">
@@ -5763,6 +5771,18 @@
             const openaiApiKeyInput = document.getElementById('openaiApiKeyInput');
             const openaiModelInput = document.getElementById('openaiModelInput');
             const openaiEffortInput = document.getElementById('openaiEffortInput');
+            const openaiServiceTierInput = document.getElementById('openaiServiceTierInput');
+            openaiServiceTierInput.value = localStorage.getItem('openaiServiceTier') === 'fast' ? 'fast' : 'default';
+            openaiServiceTierInput.addEventListener('change', () => {
+                localStorage.setItem('openaiServiceTier', openaiServiceTierInput.value);
+            });
+            const reportOpenAIServiceTier = (tier) => {
+                if (openaiServiceTierInput.value === 'fast' && tier && !['fast', 'priority'].includes(tier)) {
+                    apiStatus.textContent = 'OpenAI used ' + tier + ' processing for the last request.';
+                    apiStatus.style.color = 'orange';
+                }
+            };
+
             const updateOpenAIEffortOptions = () => {
                 const efforts = openAIReasoningEfforts(openaiModelInput.value);
                 const saved = localStorage.getItem('openaiReasoningEffort') || 'auto';
@@ -9760,7 +9780,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 if (apiProvider === 'openai') {
                     if (!openaiApiKey || !selectedModel) throw new Error('Please connect OpenAI in Settings first.');
-                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, goalGenerationSystemPrompt, userPrompt);
+                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, goalGenerationSystemPrompt, userPrompt, openaiServiceTierInput.value, reportOpenAIServiceTier);
                     return extractJsonObject(content);
                 }
 
@@ -9855,7 +9875,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
 
                 if (apiProvider === 'openai') {
                     if (!openaiApiKey || !selectedModel) throw new Error('Please connect OpenAI in Settings first.');
-                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt);
+                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt, openaiServiceTierInput.value, reportOpenAIServiceTier);
                     return extractJsonObject(content);
                 }
 
@@ -16971,7 +16991,8 @@ Requirements:
 
                 try {
                     const content = await requestOpenAIJson(
-                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt
+                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt,
+                        openaiServiceTierInput.value, reportOpenAIServiceTier
                     );
                     const soapData = JSON.parse(content);
 
@@ -17373,13 +17394,16 @@ ${appointmentSessionInfo}${treatmentGoalsContext}${candidateObjectivesContext}${
                         if (!openaiApiKey || !selectedModel) {
                             throw new Error('OpenAI API key or model not configured.');
                         }
+                        let servedTier;
                         const result = await requestOpenAIJson(
                             tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value,
-                            'Return a JSON object with an ok field set to true.', 'Test connection.'
+                            'Return a JSON object with an ok field set to true.', 'Test connection.', openaiServiceTierInput.value,
+                            tier => { servedTier = tier; }
                         );
                         if (JSON.parse(result).ok !== true) throw new Error('OpenAI returned an unexpected verification response.');
-                        apiStatus.textContent = 'Verified ✓';
-                        apiStatus.style.color = 'green';
+                        const downgraded = openaiServiceTierInput.value === 'fast' && servedTier && !['fast', 'priority'].includes(servedTier);
+                        apiStatus.textContent = downgraded ? 'Verified ✓ · ' + servedTier + ' processing' : 'Verified ✓';
+                        apiStatus.style.color = downgraded ? 'orange' : 'green';
                     } else if (apiProvider === 'openwebui') {
                         if (!serverAddress) {
                             throw new Error('Server address not configured.');
@@ -18197,6 +18221,7 @@ This error cannot be fixed within this application's code; it requires a configu
                     localStorage.removeItem('vertexModel');
                     localStorage.removeItem('openaiModel');
                     localStorage.removeItem('openaiReasoningEffort');
+                    localStorage.removeItem('openaiServiceTier');
                     localStorage.removeItem('apiProvider');
                     localStorage.removeItem('columnSizes');
                     localStorage.removeItem('rowSizes');

@@ -38,3 +38,15 @@ test('Responses output and errors are handled without exposing key', async () =>
     await assert.rejects(requestOpenAIJson(async () => ({ ok: true, json: async () => ({ status: 'incomplete' }) }), 'key', 'gpt-4o', 'auto', 's', 'u'), /did not complete/);
     assert.match(openAIStatusMessage(429, 'insufficient_quota'), /billing/);
 });
+
+test('Fast is opt-in and the served tier is reported', async () => {
+    assert.equal(buildOpenAIJsonRequest('gpt-6-luna', 'max', 's', 'u').service_tier, 'default');
+    assert.equal(buildOpenAIJsonRequest('gpt-6-luna', 'max', 's', 'u', 'fast').service_tier, 'fast');
+    assert.equal(buildOpenAIJsonRequest('gpt-6-luna', 'max', 's', 'u', 'unknown').service_tier, 'default');
+    let servedTier;
+    await requestOpenAIJson(async (_url, init) => {
+        assert.equal(JSON.parse(init.body).service_tier, 'fast');
+        return { ok: true, json: async () => ({ service_tier: 'priority', output_text: '{"ok":true}' }) };
+    }, 'test-key', 'gpt-6-luna', 'max', 's', 'u', 'fast', tier => { servedTier = tier; });
+    assert.equal(servedTier, 'priority');
+});
