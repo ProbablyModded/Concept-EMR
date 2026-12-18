@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.28</title>
+    <title>SmartEMR v4.0.29</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -4642,6 +4642,12 @@
                                 <option>Enter API Key first</option>
                             </select>
                         </div>
+                        <div>
+                            <label for="openaiEffortInput" style="margin-bottom: 0.25rem; font-weight: 600; display: block;">Reasoning strength</label>
+                            <select id="openaiEffortInput" style="border: 1px solid var(--input-border); border-radius: 6px; padding: 8px; width: 100%; background-color: var(--input-bg); color: var(--input-text);">
+                                <option value="auto">Model default</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 1rem;">
@@ -5311,6 +5317,10 @@
     <script type="module">
         import { invoke } from '@tauri-apps/api/core';
         import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+        import {
+            isOpenAITextModel, openAIReasoningEfforts, chooseOpenAIModel,
+            openAIStatusMessage, requestOpenAIJson
+        } from '/src/openai-api.js';
         import { getCurrentWindow } from '@tauri-apps/api/window';
         import { save, ask, message } from '@tauri-apps/plugin-dialog';
         import { writeTextFile } from '@tauri-apps/plugin-fs';
@@ -5751,6 +5761,19 @@
             const openaiSettings = document.getElementById('openaiSettings');
             const openaiApiKeyInput = document.getElementById('openaiApiKeyInput');
             const openaiModelInput = document.getElementById('openaiModelInput');
+            const openaiEffortInput = document.getElementById('openaiEffortInput');
+            const updateOpenAIEffortOptions = () => {
+                const efforts = openAIReasoningEfforts(openaiModelInput.value);
+                const saved = localStorage.getItem('openaiReasoningEffort') || 'auto';
+                openaiEffortInput.replaceChildren(new Option('Model default', 'auto'));
+                efforts.forEach(effort => openaiEffortInput.add(new Option(effort[0].toUpperCase() + effort.slice(1), effort)));
+                openaiEffortInput.value = efforts.includes(saved) ? saved : 'auto';
+                openaiEffortInput.disabled = !efforts.length;
+            };
+            openaiEffortInput.addEventListener('change', () => {
+                localStorage.setItem('openaiReasoningEffort', openaiEffortInput.value);
+            });
+
             const connectApiBtn = document.getElementById('connectApiBtn');
             const verifyApiBtn = document.getElementById('verifyApiBtn');
             const apiStatus = document.getElementById('apiStatus');
@@ -9735,29 +9758,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
 
                 if (apiProvider === 'openai') {
-                    if (!openaiApiKey) throw new Error('Please connect OpenAI in Settings first.');
-                    const payload = {
-                        model: selectedModel,
-                        messages: [
-                            { role: 'system', content: goalGenerationSystemPrompt },
-                            { role: 'user', content: userPrompt }
-                        ],
-                        response_format: { type: 'json_object' }
-                    };
-                    const response = await tauriFetch('https://api.openai.com/v1/chat/completions', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${openaiApiKey}`
-                        },
-                        body: JSON.stringify(payload)
-                    });
-                    if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(`OpenAI API error: ${response.status} - ${errorData?.error?.message || 'Unknown error'}`);
-                    }
-                    const result = await response.json();
-                    const content = result?.choices?.[0]?.message?.content;
+                    if (!openaiApiKey || !selectedModel) throw new Error('Please connect OpenAI in Settings first.');
+                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, goalGenerationSystemPrompt, userPrompt);
                     return extractJsonObject(content);
                 }
 
@@ -9851,29 +9853,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
 
                 if (apiProvider === 'openai') {
-                    if (!openaiApiKey) throw new Error('Please connect OpenAI in Settings first.');
-                    const payload = {
-                        model: selectedModel,
-                        messages: [
-                            { role: 'system', content: systemPrompt },
-                            { role: 'user', content: userPrompt }
-                        ],
-                        response_format: { type: 'json_object' }
-                    };
-                    const response = await tauriFetch('https://api.openai.com/v1/chat/completions', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${openaiApiKey}`
-                        },
-                        body: JSON.stringify(payload)
-                    });
-                    if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(`OpenAI API error: ${response.status} - ${errorData?.error?.message || 'Unknown error'}`);
-                    }
-                    const result = await response.json();
-                    const content = result?.choices?.[0]?.message?.content;
+                    if (!openaiApiKey || !selectedModel) throw new Error('Please connect OpenAI in Settings first.');
+                    const content = await requestOpenAIJson(tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt);
                     return extractJsonObject(content);
                 }
 
@@ -16987,37 +16968,11 @@ Requirements:
 
                 const userPrompt = `- **Session Information (This Session):**\n${appointmentSessionInfo}${treatmentGoalsContext}${candidateObjectivesContext}${interventionContext}${auditProofingContext}${modalityLensContext}${instructionsContext}`;
 
-                const payload = {
-                    model: selectedModel,
-                    messages: [
-                        { "role": "system", "content": systemPrompt },
-                        { "role": "user", "content": userPrompt }
-                    ],
-                    response_format: { "type": "json_object" }
-                };
-
                 try {
-                    const response = await tauriFetch('https://api.openai.com/v1/chat/completions', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${openaiApiKey}`
-                        },
-                        body: JSON.stringify(payload)
-                    });
-
-                    if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(`OpenAI API error: ${response.status} - ${errorData.error.message}`);
-                    }
-
-                    const result = await response.json();
-                    if (!result || !result.choices || !result.choices[0].message.content) {
-                        throw new Error("The OpenAI API returned an invalid or empty response.");
-                    }
-
-                    let content = result.choices[0].message.content;
-                    let soapData = JSON.parse(content);
+                    const content = await requestOpenAIJson(
+                        tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value, systemPrompt, userPrompt
+                    );
+                    const soapData = JSON.parse(content);
 
                     await completeGeneratedSoapNote(soapData, appointment, client);
 
@@ -17417,12 +17372,11 @@ ${appointmentSessionInfo}${treatmentGoalsContext}${candidateObjectivesContext}${
                         if (!openaiApiKey || !selectedModel) {
                             throw new Error('OpenAI API key or model not configured.');
                         }
-                        const response = await tauriFetch('https://api.openai.com/v1/models/' + selectedModel, {
-                            headers: { 'Authorization': `Bearer ${openaiApiKey}` }
-                        });
-                        if (!response.ok) {
-                            throw new Error(`API test failed: ${response.status}`);
-                        }
+                        const result = await requestOpenAIJson(
+                            tauriFetch, openaiApiKey, selectedModel, openaiEffortInput.value,
+                            'Return a JSON object with an ok field set to true.', 'Test connection.'
+                        );
+                        if (JSON.parse(result).ok !== true) throw new Error('OpenAI returned an unexpected verification response.');
                         apiStatus.textContent = 'Verified ✓';
                         apiStatus.style.color = 'green';
                     } else if (apiProvider === 'openwebui') {
@@ -17710,41 +17664,19 @@ ${appointmentSessionInfo}${treatmentGoalsContext}${candidateObjectivesContext}${
                     });
 
                     if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(`Failed to fetch models: ${response.status} - ${errorData.error.message}`);
+                        const errorData = await response.json().catch(() => ({}));
+                        throw new Error(openAIStatusMessage(response.status, errorData?.error?.code));
                     }
                     const data = await response.json();
 
-                    const models = data.data
-                        .filter(m => m.id.includes('gpt') && m.id.includes('instruct') === false) // Filter for chat models
-                        .sort((a, b) => a.id.localeCompare(b.id)) // Sort them
-                        .map(m => m.id);
-
-                    if (models.length === 0) {
-                        throw new Error("No compatible GPT models found.");
-                    }
-
-                    openaiModelInput.innerHTML = '';
-                    models.forEach(modelId => {
-                        const option = document.createElement('option');
-                        option.value = modelId;
-                        option.textContent = modelId;
-                        openaiModelInput.appendChild(option);
-                    });
-
+                    const models = (data.data || []).map(m => m.id)
+                        .filter(isOpenAITextModel).sort((a, b) => a.localeCompare(b));
+                    if (!models.length) throw new Error('No compatible OpenAI text models are available to this project.');
+                    openaiModelInput.replaceChildren();
+                    models.forEach(modelId => openaiModelInput.add(new Option(modelId, modelId)));
                     openaiApiKey = key;
-                    
-                    const savedModel = localStorage.getItem('openaiModel');
-                    if (savedModel && models.includes(savedModel)) {
-                        openaiModelInput.value = savedModel;
-                    } else if (models.includes('gpt-4o')) { // Prefer gpt-4o
-                        openaiModelInput.value = 'gpt-4o';
-                    } else if (models.includes('gpt-3.5-turbo')) {
-                        openaiModelInput.value = 'gpt-3.5-turbo';
-                    } else {
-                        openaiModelInput.value = models[0]; // Fallback
-                    }
-                    
+                    openaiModelInput.value = chooseOpenAIModel(models, localStorage.getItem('openaiModel'));
+                    updateOpenAIEffortOptions();
                     selectedModel = openaiModelInput.value;
                     openaiModelInput.disabled = false;
 
@@ -17757,13 +17689,12 @@ ${appointmentSessionInfo}${treatmentGoalsContext}${candidateObjectivesContext}${
                     verifyApiBtn.classList.remove('hidden');
 
                 } catch (error) {
-                    console.error('OpenAI connection error:', error);
                     apiStatus.textContent = 'Failed';
                     apiStatus.style.color = 'red';
                     openaiModelInput.innerHTML = '<option>Connection Failed</option>';
                     openaiApiKey = null;
                     selectedModel = null;
-                    alert(`Failed to connect to OpenAI. Check your API key and network connection.\nError: ${error.message}`);
+                    apiStatus.textContent = error.message || 'Unable to reach OpenAI. Check the network connection.';
                 } finally {
                     fullRender();
                 }
@@ -18264,6 +18195,7 @@ This error cannot be fixed within this application's code; it requires a configu
                     localStorage.removeItem('openaiApiKey');
                     localStorage.removeItem('vertexModel');
                     localStorage.removeItem('openaiModel');
+                    localStorage.removeItem('openaiReasoningEffort');
                     localStorage.removeItem('apiProvider');
                     localStorage.removeItem('columnSizes');
                     localStorage.removeItem('rowSizes');
@@ -19904,6 +19836,7 @@ This error cannot be fixed within this application's code; it requires a configu
             openaiModelInput.addEventListener('change', (e) => {
                 selectedModel = e.target.value;
                 localStorage.setItem('openaiModel', selectedModel);
+                updateOpenAIEffortOptions();
                 fullRender();
             });
 

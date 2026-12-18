@@ -21,8 +21,15 @@
     {
       "identifier": "http:default",
       "allow": [
-        { "url": "http://localhost:11434/*" },
-        { "url": "https://*.googleapis.com/*" }
+        {
+          "url": "http://localhost:11434/*"
+        },
+        {
+          "url": "https://*.googleapis.com/*"
+        },
+        {
+          "url": "https://api.openai.com/*"
+        }
       ]
     }
   ]
