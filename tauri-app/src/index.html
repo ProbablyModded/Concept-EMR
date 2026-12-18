@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.27</title>
+    <title>SmartEMR v4.0.28</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -5337,6 +5337,7 @@
         } from '/src/state-persistence.js';
         import { migrateClientProfileFields } from '/src/client-profile-migration.js';
         import { buildSoapCopySectionBlocks } from './src/soap-copy-format.js';
+        import { getSupportedInterventionPurposes, getDescribedInterventionBankMatches } from './src/soap-intervention-evidence.js';
         import {
             formatIntakeSessionCopyText,
             formatIntakeSessionForTreatmentPlanImport
@@ -8495,9 +8496,10 @@
                 if (searchTexts.every(text => !String(text || '').trim())) return [];
 
                 const bankMeta = buildInterventionBankMeta(getInterventionBankNames(client, appointment));
-                return bankMeta
+                const direct = bankMeta
                     .filter(entry => searchTexts.some(text => doesTextDirectlySupportIntervention(text, entry)))
                     .map(entry => entry.item);
+                return [...new Set([...direct, ...getDescribedInterventionBankMatches(objectiveText, getInterventionBankNames(client, appointment))])];
             };
 
             const refreshObjectiveSuggestionInterventionMatches = (appointment, client = null) => {
@@ -10467,29 +10469,38 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             );
 
             const normalizeInterventionsAndPurposeFromAi = (aiPayload) => {
-                const raw = aiPayload?.interventions_and_purpose
+                let raw = aiPayload?.interventions_and_purpose
                     ?? aiPayload?.interventionsAndPurpose
                     ?? aiPayload?.intervention_purpose
                     ?? '';
-                const normalizePurposeTerms = value => String(value ?? '')
+                if (typeof raw === 'string' && /^[\s]*[\[{]/.test(raw)) {
+                    try { raw = JSON.parse(raw); } catch { /* Treat it as text. */ }
+                }
+                if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                    raw = raw.items ?? raw.interventions ?? [raw];
+                }
+                const normalizeTerms = value => String(value ?? '')
                     .replace(/\bthe\s+clients?\b/gi, match => match.toLowerCase().includes('clients') ? 'Cts' : 'Ct')
                     .replace(/\bclients\b/gi, 'Cts')
                     .replace(/\bclient\b/gi, 'Ct')
                     .replace(/\bthe\s+clinicians?\b/gi, match => match.toLowerCase().includes('clinicians') ? 'Writers' : 'Writer')
                     .replace(/\bclinicians\b/gi, 'Writers')
-                    .replace(/\bclinician\b/gi, 'Writer');
-                const entries = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : null);
-                if (entries) {
-                    return entries.map(item => {
-                        if (item && typeof item === 'object') {
-                            const intervention = String(item.intervention ?? item.name ?? item.label ?? '').trim();
-                            const purpose = normalizePurposeTerms(item.purpose ?? item.rationale ?? item.clinical_purpose ?? '').trim();
-                            return intervention && purpose ? `• ${intervention} - ${purpose}` : String(item.text ?? '').trim();
-                        }
-                        return normalizePurposeTerms(item).trim();
-                    }).filter(Boolean).join('\n');
-                }
-                return normalizeSupportValue(raw);
+                    .replace(/\bclinician\b/gi, 'Writer')
+                    .trim();
+                const entries = Array.isArray(raw) ? raw : [raw];
+                return entries.flatMap(item => {
+                    if (item && typeof item === 'object') {
+                        const name = normalizeTerms(item.intervention ?? item.intervention_name ?? item.interventionName ?? item.name ?? item.label ?? item.technique);
+                        const purpose = normalizeTerms(item.purpose ?? item.clinical_purpose ?? item.clinicalPurpose ?? item.rationale ?? item.description);
+                        if (name && purpose) return [`• ${name} - ${purpose}`];
+                        return item.text ? [normalizeTerms(item.text)] : [];
+                    }
+                    return normalizeTerms(item).split(/\r?\n/).flatMap(line => {
+                        const clean = line.replace(/^\s*(?:[•*-]\s*|\d+[.)]\s*)/, '').trim();
+                        const parts = clean.match(/^(.+?)(?:\s+[-–—]\s+|:\s+)(\S.*)$/);
+                        return parts ? [`• ${parts[1].trim()} - ${parts[2].trim()}`] : [];
+                    });
+                }).filter(Boolean).join('\n');
             };
 
             const formatInterventionNamesForCopy = (value) => String(value ?? '')
@@ -11034,33 +11045,116 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
             };
 
+            const interventionsPurposeNotices = new Map();
+            const interventionsPurposeInFlight = new Set();
+            const getInterventionsPurposeNoticeKey = (client, appointment) => getAppointmentTaskKey(client?.id, appointment?.id);
+            const renderInterventionsPurposeNotice = (client, appointment) => {
+                const notice = interventionsPurposeNotices.get(getInterventionsPurposeNoticeKey(client, appointment));
+                return notice ? `<div class="soap-support-empty-status" role="status">${escapeGoalDraftHtml(notice)}</div>` : '';
+            };
+
+            const getDocumentedInterventionsPurposeFallback = (client, appointment) => {
+                const objective = String(appointment?.soap?.o || '');
+                const names = [...new Set([
+                    ...getObjectiveDerivedInterventions(appointment, client),
+                    ...extractInterventionsFromObjective(objective, client, appointment)
+                ])];
+                const sentences = objective.split(/\n+|(?<=[.!?])\s+/)
+                    .map(line => line.replace(/^\s*[•*-]\s*/, '').trim()).filter(Boolean);
+                const named = names.flatMap(name => {
+                    const sentence = sentences.find(line => line.toLowerCase().includes(String(name).toLowerCase()));
+                    if (!sentence) return [];
+                    const nameEnd = sentence.toLowerCase().indexOf(String(name).toLowerCase()) + String(name).length;
+                    const purpose = sentence.slice(nameEnd).match(/\b(?:in order to|to)\s+(.+)/i)?.[1]?.trim();
+                    return purpose ? ['• ' + name + ' - ' + purpose] : [];
+                });
+                if (named.length) return named.join('\n');
+                const actionLabels = {
+                    explored: 'Exploration', examined: 'Exploration', reviewed: 'Review',
+                    practiced: 'Skills practice', validated: 'Validation', reframed: 'Reframing',
+                    externalized: 'Externalization', deconstructed: 'Deconstruction'
+                };
+                return sentences.flatMap(sentence => {
+                    const action = sentence.match(/^(?:Writer(?: and Ct)?|Ct and Writer)\s+(explored|examined|reviewed|practiced|validated|reframed|externalized|deconstructed)\s+(.+)/i);
+                    if (!action) return [];
+                    const label = actionLabels[action[1].toLowerCase()];
+                    const description = action[1][0].toUpperCase() + action[1].slice(1) + ' ' + action[2];
+                    return ['• ' + label + ' - ' + description];
+                }).join('\n');
+            };
+
+            const fetchInterventionsPurposeRetry = async (client, appointment) => {
+                const objective = String(appointment?.soap?.o || '').trim();
+                if (!objective) return '';
+                const names = getObjectiveDerivedInterventions(appointment, client);
+                const systemPrompt = 'Write Interventions and Purpose from the documented Objective. Use only therapeutic actions and purposes supported by the text. For each, write one bullet as "Intervention name - brief documented purpose". Use Ct and Writer and assigned pronouns. Identify clearly described interventions even when no names have been selected. Do not invent actions, purposes, outcomes, or diagnoses. Return JSON with one string field named interventions_and_purpose. Return an empty string only if no therapeutic action is documented.';
+                const userPrompt = 'Objective:\n' + objective
+                    + '\n\nPreviously identified interventions: ' + (names.join(', ') || 'None selected')
+                    + '\n\nTreatment context:\n' + getActiveTreatmentPlanNecessityContext(client)
+                    + '\n\nClient instructions:\n' + getInstructionsContext(client, appointment);
+                try {
+                    const payload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                    return normalizeInterventionsAndPurposeFromAi(payload)
+                        || getDocumentedInterventionsPurposeFallback(client, appointment);
+                } catch (error) {
+                    const fallback = getDocumentedInterventionsPurposeFallback(client, appointment);
+                    if (fallback) return fallback;
+                    throw error;
+                }
+            };
+
+            const generateInterventionsPurposeText = async (client, appointment) => {
+                const objective = String(appointment?.soap?.o || '').trim();
+                if (!objective) return '';
+                const systemPrompt = 'Identify each distinct therapeutic intervention actually described in Objective. Read each statement for what Writer did with Ct, including actions without a formal intervention name. For example, exploring recurring attachment expectations can support exploration of attachment patterns, and separating identity from a problem can support externalization when the text describes that action. Use a descriptive intervention name when no specific technique is documented. Give the clinical purpose as a brief phrase grounded in the subject addressed. Do not infer a modality, outcome, diagnosis, or action from a topic alone. Include a short verbatim excerpt from Objective showing the action. Return JSON only as {"interventions_and_purpose":[{"intervention":"name","purpose":"brief purpose","evidence":"verbatim Objective excerpt"}]}.';
+                const userPrompt = 'Objective:\n' + objective
+                    + '\n\nClient instructions:\n' + getInstructionsContext(client, appointment)
+                    + '\n\nTreatment context, when directly connected to the action:\n' + getActiveTreatmentPlanNecessityContext(client);
+                try {
+                    const payload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
+                    const supported = getSupportedInterventionPurposes(payload, objective);
+                    const formatted = normalizeInterventionsAndPurposeFromAi({ interventions_and_purpose: supported });
+                    if (formatted) return formatted;
+                } catch (error) {
+                    console.warn('Intervention identification failed; trying focused generation.', error);
+                }
+                return fetchInterventionsPurposeRetry(client, appointment);
+            };
+
             const refreshInterventionsAndPurpose = async () => {
                 const appointmentContext = getSelectedAppointmentContext();
                 const appointment = getAppointmentFromContext(appointmentContext);
                 const client = appointmentContext ? findClient(appointmentContext.clientId) : null;
                 if (!client || !appointment) return;
+                const key = getInterventionsPurposeNoticeKey(client, appointment);
+                if (interventionsPurposeInFlight.has(key)) return;
                 const blockMessage = getObjectiveSupportRefreshBlockMessage(appointment);
                 if (blockMessage) {
-                    alert(blockMessage);
+                    interventionsPurposeNotices.set(key, blockMessage);
+                    renderSoap();
                     return;
                 }
 
+                interventionsPurposeInFlight.add(key);
+                interventionsPurposeNotices.delete(key);
                 const refreshButton = document.getElementById('refreshInterventionsAndPurposeBtn');
                 setSoapSupportRefreshState(refreshButton, 'Interventions and Purpose', true);
                 try {
-                    const supportFields = await fetchSupportFieldsFromAI(client, appointment, ['interventionsAndPurpose']);
-                    const value = normalizeInterventionsAndPurposeFromAi({ interventions_and_purpose: supportFields.interventionsAndPurpose });
-                    if (!value) throw new Error('AI returned an empty Interventions and Purpose section.');
+                    const value = await generateInterventionsPurposeText(client, appointment);
+                    if (!value) {
+                        interventionsPurposeNotices.set(key, 'No intervention and purpose could be identified from Objective. Add the documented intervention and purpose here, or refresh to try again.');
+                        return;
+                    }
                     if (!appointment.soap) appointment.soap = { s: '', o: '', a: '', p: '' };
                     appointment.soap.interventionsAndPurpose = normalizeCoupleCollectiveReferences(value, client, appointment);
                     delete appointment.auditCheck;
                     markDirty();
-                    if (isCurrentAppointmentContext(appointmentContext)) renderSoap();
                 } catch (error) {
                     console.error('Interventions and Purpose refresh error:', error);
-                    if (isCurrentAppointmentContext(appointmentContext)) alert(`Failed to refresh Interventions and Purpose. ${error.message}`);
+                    interventionsPurposeNotices.set(key, 'Could not refresh Interventions and Purpose. Existing text is preserved. Refresh to try again or enter the documented purpose manually. ' + (error?.message || ''));
                 } finally {
-                    if (refreshButton?.isConnected) setSoapSupportRefreshState(refreshButton, 'Interventions and Purpose', false);
+                    interventionsPurposeInFlight.delete(key);
+                    if (isCurrentAppointmentContext(appointmentContext)) renderSoap();
                 }
             };
 
@@ -11160,8 +11254,8 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const bankContext = allowedBank.length > 0
                     ? allowedBank.map(item => `- ${item}`).join('\n')
                     : '- None';
-                const userPrompt = `Objective Section:\n${objectiveText || '- None'}\n\nAllowed Intervention Bank:\n${bankContext}\n\nReview the entire Objective section comprehensively. Choose the strongest interventions only. Return 8-${OBJECTIVE_INTERVENTION_MAX_COUNT} interventions when that many are directly or strongly supported. If fewer than ${OBJECTIVE_INTERVENTION_MAX_COUNT} are well supported, return fewer rather than padding with interpretive choices. Prefer the most specific allowed bank item over a broader duplicate unless both are independently clear in the Objective section. Order the list from strongest to weakest support.\n\nReturn only JSON in the form {"interventions":[{"name":"exact allowed bank item","support":"explicit|direct|strong|interpretive|stretch"}]}.`;
-                const systemPrompt = `You are matching SOAP Objective content to an allowed intervention bank. Use clinical reasoning across the full Objective section, not simple keyword extraction. Include only interventions that are directly named, clearly described, or strongly evidenced by a concrete therapeutic action in the text. Exclude interventions that are merely possible, loosely related, modality-level padding, or a stretch. Aim for ${OBJECTIVE_INTERVENTION_MIN_TARGET}-${OBJECTIVE_INTERVENTION_MAX_COUNT} interventions when that many are truly supported, but return fewer when the remaining options would be interpretive. Prefer specificity over broad duplicates. Return exact allowed bank strings only.`;
+                const userPrompt = `Objective Section:\n${objectiveText || '- None'}\n\nAllowed Intervention Bank:\n${bankContext}\n\nRead each documented therapeutic action. Match actions to the most specific supported bank entry, including descriptions that use different words. A named technique or a clear description of its use counts. Return all distinct supported matches, up to ${OBJECTIVE_INTERVENTION_MAX_COUNT}. Return fewer when the record supports fewer. Return only JSON as {"interventions":[{"name":"exact bank entry","support":"explicit|direct|strong"}]}.`;
+                const systemPrompt = 'Match documented therapeutic actions in SOAP Objective to the allowed intervention bank. Consider the action and its target together. For example, helping Ct separate identity from anxiety may support externalization. Exploring recurring attachment expectations may support exploration of attachment patterns. Use exact bank names. Exclude topics, future plans, and techniques that were only considered.';
 
                 const aiPayload = await requestJsonObjectFromCurrentProvider(systemPrompt, userPrompt);
                 const aiInterventions = Array.isArray(aiPayload?.interventions)
@@ -12785,6 +12879,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                                 <button type="button" class="copy-btn soap-icon-btn" data-target="interventionsAndPurposeNames" title="Copy intervention names as a comma-separated list" aria-label="Copy intervention names as a comma-separated list">${SOAP_ICON_SVGS.list}</button>
                             </div>
                         </div>
+                        ${renderInterventionsPurposeNotice(client, appointment)}
                         <textarea id="interventionsAndPurpose" class="soap-textarea soap-support-textarea" placeholder="Press Approve in Objective to generate the purpose of each identified intervention." autocorrect="off" autocapitalize="off" spellcheck="true">${escapeGoalDraftHtml(soapData.interventionsAndPurpose || '')}</textarea>
                         <textarea id="interventionsAndPurposeNames" class="hidden" readonly aria-hidden="true"></textarea>
                     </div>
@@ -14785,6 +14880,10 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     progressTowardGoals: 'progressTowardGoals'
                 })[textarea.id] || 'diagnosticSupport';
                 appointment.soap[fieldKey] = textarea.value;
+                if (fieldKey === 'interventionsAndPurpose' && textarea.value.trim()) {
+                    interventionsPurposeNotices.delete(getInterventionsPurposeNoticeKey(client, appointment));
+                    textarea.parentElement?.querySelector('.soap-support-empty-status')?.remove();
+                }
                 if (SOAP_AI_REVIEW_FIELD_KEYS.includes(fieldKey)) {
                     ensureSoapSupportFieldReviewState(appointment)[fieldKey] = true;
                 }
@@ -16690,11 +16789,26 @@ Requirements:
                     }
 
                     const diagnoses = getClientDiagnosisNames(client);
+                    if (interventionPurposeEnabled) {
+                        const purposeKey = getInterventionsPurposeNoticeKey(client, appointment);
+                        interventionsPurposeNotices.delete(purposeKey);
+                        try {
+                            const purpose = await generateInterventionsPurposeText(client, appointment);
+                            if (purpose) {
+                                appointment.soap.interventionsAndPurpose = normalizeCoupleCollectiveReferences(purpose, client, appointment);
+                            } else {
+                                interventionsPurposeNotices.set(purposeKey, 'No intervention and purpose could be identified from Objective. Enter the documented purpose here or use Refresh.');
+                            }
+                        } catch (error) {
+                            console.warn('Interventions and Purpose generation failed:', error);
+                            interventionsPurposeNotices.set(purposeKey, 'Could not generate Interventions and Purpose. Use Refresh to try again or enter the documented purpose manually.');
+                        }
+                    }
+
                     const requestedSupportFields = [
                         'sessionFocus',
                         'diagnosticSupport',
                         'medicalNecessity',
-                        'interventionsAndPurpose',
                         'symptoms',
                         'functionalImpact',
                         'rulaInterventions',
@@ -16730,17 +16844,6 @@ Requirements:
                                     appointment.soap.medicalNecessity = normalizeCoupleCollectiveReferences(supportFields.medicalNecessity, client, appointment);
                                 } else {
                                     supportErrors.push('Medical Necessity was not returned.');
-                                }
-                            }
-                            if (requestedSupportFields.includes('interventionsAndPurpose')) {
-                                if (supportFields.interventionsAndPurpose) {
-                                    appointment.soap.interventionsAndPurpose = normalizeCoupleCollectiveReferences(
-                                        supportFields.interventionsAndPurpose,
-                                        client,
-                                        appointment
-                                    );
-                                } else {
-                                    supportErrors.push('Interventions and Purpose was not returned.');
                                 }
                             }
                             if (requestedSupportFields.includes('treatmentGoalProgressEvidence')) {
@@ -16829,6 +16932,10 @@ Requirements:
                     let interventions = [];
                     try {
                         interventions = await fetchObjectiveInterventionsFromAI(objectiveText, bank);
+                        if (interventions.length === 0) {
+                            interventions = extractInterventionsFromObjective(objectiveText, client, appointment)
+                                .slice(0, OBJECTIVE_INTERVENTION_MAX_COUNT);
+                        }
                     } catch (error) {
                         console.warn('Objective intervention AI generation failed; falling back to direct matching.', error);
                         interventions = extractInterventionsFromObjective(objectiveText, client, appointment).slice(0, OBJECTIVE_INTERVENTION_MAX_COUNT);
