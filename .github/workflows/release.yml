@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} refines OpenAI clinical prompts for more specific interventions, consistent prose, and less repetitive Objective suggestions. Gemini prompts are unchanged.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} fixes intake time formatting, psychotherapy duration calculation, and saving intake session information when navigating away.
           releaseDraft: true
           prerelease: false
 

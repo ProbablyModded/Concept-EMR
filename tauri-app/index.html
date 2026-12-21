@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.33</title>
+    <title>SmartEMR v4.0.34</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -5388,6 +5388,7 @@
             formatSoapDateForDocumentation,
             formatPsychotherapyTimeEntry,
             getClientPhysicalLocations,
+            getPsychotherapyMinutes,
             normalizeSoapSessionInformationInclusion,
             parsePsychotherapyTimeEntry,
             resolveSoapPhysicalLocation
@@ -7427,7 +7428,7 @@
                     return `<div class="soap-session-info-item soap-session-info-item--inline">
                         <label class="soap-session-info-label" for="intakePsychotherapy${prefix}TimeInput" aria-label="Psychotherapy ${label} Time" title="Psychotherapy ${label} Time">${label} Time</label>
                         <div class="soap-session-time-fields">
-                            <input id="intakePsychotherapy${prefix}TimeInput" class="setting-input soap-session-time-entry intake-session-time-entry" data-intake-session-field="${part}Hour" data-intake-session-time-input="${part}" type="text" inputmode="text" maxlength="10" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(fields[`${part}Hour`], fields[`${part}Minute`], fields[`${part}HourPreserveWidth`] === true))}" aria-label="Psychotherapy ${label} Time" title="Psychotherapy ${label} Time">
+                            <input id="intakePsychotherapy${prefix}TimeInput" class="setting-input intake-session-field soap-session-time-entry intake-session-time-entry" data-intake-session-field="${part}Hour" data-intake-session-time-input="${part}" type="text" inputmode="text" maxlength="10" placeholder="__:__" value="${escapeGoalDraftHtml(formatPsychotherapyTimeEntry(fields[`${part}Hour`], fields[`${part}Minute`], fields[`${part}HourPreserveWidth`] === true))}" aria-label="Psychotherapy ${label} Time" title="Psychotherapy ${label} Time">
                             <button type="button" class="setting-input soap-session-period soap-session-period-toggle intake-session-period-toggle" data-intake-session-field="${part}Period" data-intake-session-period-toggle="${part}" value="${period}" aria-label="Psychotherapy ${label} Time AM/PM, currently ${period}. Click to switch to ${period === 'PM' ? 'AM' : 'PM'}." title="Currently ${period}; click to switch to ${period === 'PM' ? 'AM' : 'PM'}.">${period}</button>
                         </div>
                     </div>`;
@@ -7644,6 +7645,22 @@
                 fields.dateOfService = document.getElementById('intakeDateOfServiceInput')?.value || '';
                 intakeSession.sessionInformation = fields;
                 markDirty();
+            };
+
+            const commitIntakeDateText = (input) => {
+                if (input?.id !== 'intakeDateOfServiceInputText') return;
+                const client = findClient(selectedClientId);
+                const intakeSession = findIntakeSession(client, selectedIntakeId);
+                if (!intakeSession) return;
+                const valueInput = document.getElementById('intakeDateOfServiceInput');
+                if (!valueInput) return;
+                if (!valueInput.value && input.value.trim()) {
+                    // An incomplete date should not erase the previously saved date.
+                    valueInput.value = getIntakeSessionInformationFields(intakeSession).dateOfService;
+                    syncSingleDateInput('intakeDateOfServiceInput');
+                    return;
+                }
+                saveIntakeSessionDate();
             };
 
             const hasAppointmentGenerationInput = (appointment) => {
@@ -8957,20 +8974,6 @@
                 if (fields.startPeriod !== 'PM' && fields.startPeriod !== 'AM') fields.startPeriod = 'AM';
                 if (fields.endPeriod !== 'PM' && fields.endPeriod !== 'AM') fields.endPeriod = fields.startPeriod;
                 return fields;
-            };
-
-            const getPsychotherapyMinutes = (fields) => {
-                const startHour = Number.parseInt(fields?.startHour, 10);
-                const startMinute = Number.parseInt(fields?.startMinute, 10);
-                const endHour = Number.parseInt(fields?.endHour, 10);
-                const endMinute = Number.parseInt(fields?.endMinute, 10);
-                const validTime = (hour, minute) => Number.isInteger(hour) && hour >= 1 && hour <= 12
-                    && Number.isInteger(minute) && minute >= 0 && minute <= 59;
-                if (!validTime(startHour, startMinute) || !validTime(endHour, endMinute)) return null;
-                const toMinutes = (hour, minute, period) => ((hour % 12) + (period === 'PM' ? 12 : 0)) * 60 + minute;
-                let duration = toMinutes(endHour, endMinute, fields.endPeriod) - toMinutes(startHour, startMinute, fields.startPeriod);
-                if (duration < 0) duration += 24 * 60;
-                return duration;
             };
 
             const formatPsychotherapyTime = (hour, minute, period, preserveHourWidth = false) => {
@@ -13544,7 +13547,22 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             // --- Event Handlers & Actions ---
+            const saveIntakeBeforeNavigation = (nextIntakeId = null) => {
+                if (!selectedIntakeId || selectedIntakeId === nextIntakeId) return;
+                const active = document.activeElement;
+                if (active?.matches('.intake-session-time-entry')) {
+                    saveIntakeSessionInformationField(active, 'change');
+                }
+                if (active?.id === 'intakeDateOfServiceInputText') commitIntakeDateText(active);
+                if (!isDirty) return;
+                clearTimeout(saveTimeout);
+                void saveDataToLocalStorage().then(saved => {
+                    if (saved && !isDirty) updateSaveStatus('Saved', true, 2000);
+                });
+            };
+
             const selectClient = (id) => {
+                saveIntakeBeforeNavigation();
                 selectedClientId = id;
                 selectedAppointmentId = null;
                 selectedNoteId = null;
@@ -13554,6 +13572,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             const selectAppointment = (id) => {
+                saveIntakeBeforeNavigation();
                 selectedAppointmentId = id;
                 selectedNoteId = null;
                 selectedIntakeId = null;
@@ -13562,6 +13581,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             const selectNote = (id) => {
+                saveIntakeBeforeNavigation();
                 selectedNoteId = id;
                 selectedAppointmentId = null;
                 selectedIntakeId = null;
@@ -13570,6 +13590,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             const selectIntakeSession = (id) => {
+                saveIntakeBeforeNavigation(id);
                 selectedIntakeId = id;
                 selectedAppointmentId = null;
                 selectedNoteId = null;
@@ -13578,6 +13599,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             const clearSelectedRecordView = () => {
+                saveIntakeBeforeNavigation();
                 selectedAppointmentId = null;
                 selectedNoteId = null;
                 selectedIntakeId = null;
@@ -14398,6 +14420,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                  const intakeItem = e.target.closest('.intake-item');
                  const noteItem = e.target.closest('.note-item');
                  if (!appointmentItem && !noteItem && !intakeItem) {
+                     saveIntakeBeforeNavigation();
                      selectedAppointmentId = null;
                      selectedNoteId = null;
                      selectedIntakeId = null;
@@ -15268,14 +15291,13 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             });
 
             intakeSessionInformationContainerEl.addEventListener('input', (e) => {
-                if (e.target.matches('.single-date-text-input')) {
-                    const dateControl = e.target.closest('.single-date-control');
-                    if (dateControl?.dataset.singleDateInput === 'intakeDateOfServiceInput') saveIntakeSessionDate();
-                    return;
-                }
+                if (e.target.matches('.single-date-text-input')) return;
                 if (e.target.matches('.intake-session-field') && e.target.type === 'text') {
                     saveIntakeSessionInformationField(e.target, 'input');
                 }
+            });
+            intakeSessionInformationContainerEl.addEventListener('focusout', (e) => {
+                if (e.target.id === 'intakeDateOfServiceInputText') commitIntakeDateText(e.target);
             });
             intakeSessionInformationContainerEl.addEventListener('change', (e) => {
                 if (e.target.id === 'intakeDateOfServiceInput') {
@@ -17981,7 +18003,10 @@ This error cannot be fixed within this application's code; it requires a configu
                 }
             }
 
+            let saveRevision = 0;
+            let saveQueue = Promise.resolve();
             const markDirty = () => {
+                saveRevision += 1;
                 if (!isDirty) {
                     isDirty = true;
                     updateSaveStatus('Unsaved changes...', false);
@@ -17989,29 +18014,36 @@ This error cannot be fixed within this application's code; it requires a configu
                 debouncedAutoSave();
             };
 
-            const saveDataToLocalStorage = async () => {
-                try {
-                    const state = { data, deletedItems, selectedClientId, selectedAppointmentId, selectedNoteId, selectedIntakeId };
+            const saveDataToLocalStorage = () => {
+                // Serialize encrypted writes so a slower earlier save cannot overwrite a newer one.
+                const save = async () => {
+                    const revision = saveRevision;
+                    try {
+                        const state = { data, deletedItems, selectedClientId, selectedAppointmentId, selectedNoteId, selectedIntakeId };
 
-                    const saved = await saveEncryptedState({
-                        state,
-                        databaseReady: isDatabaseInitialized(),
-                        saveDatabaseState: saveState,
-                        legacyStorage: localStorage
-                    });
-                    if (!saved) {
-                        console.warn('Chart save skipped because the encrypted database is locked.');
+                        const saved = await saveEncryptedState({
+                            state,
+                            databaseReady: isDatabaseInitialized(),
+                            saveDatabaseState: saveState,
+                            legacyStorage: localStorage
+                        });
+                        if (!saved) {
+                            console.warn('Chart save skipped because the encrypted database is locked.');
+                            return false;
+                        }
+
+                        if (revision === saveRevision) isDirty = false;
+                        await persistEncryptedAutoBackup();
+                        return true;
+                    } catch (e) {
+                        console.error("Failed to save data", e);
+                        updateSaveStatus('Save failed!', false, 3000);
                         return false;
                     }
-
-                    isDirty = false;
-                    await persistEncryptedAutoBackup();
-                    return true;
-                } catch (e) {
-                    console.error("Failed to save data", e);
-                    updateSaveStatus('Save failed!', false, 3000);
-                    return false;
-                }
+                };
+                const result = saveQueue.then(save, save);
+                saveQueue = result.then(() => undefined, () => undefined);
+                return result;
             };
 
             const loadDataFromLocalStorage = async () => {
