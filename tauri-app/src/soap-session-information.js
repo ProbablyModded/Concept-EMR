@@ -216,3 +216,23 @@ export const resolveSoapPhysicalLocation = (client, sessionFields = {}) => {
         ? { ...defaultLocation, text: formatLocation(defaultLocation.label, defaultLocation.address) }
         : { id: '', label: '', address: '', text: '' };
 };
+
+
+export const getPsychotherapyMinutes = fields => {
+    const parsePart = (value, pattern) => {
+        const text = String(value ?? '');
+        return pattern.test(text) ? Number(text) : NaN;
+    };
+    const hourPattern = /^\d{1,2}$/;
+    const minutePattern = /^\d{2}$/;
+    const startHour = parsePart(fields?.startHour, hourPattern);
+    const startMinute = parsePart(fields?.startMinute, minutePattern);
+    const endHour = parsePart(fields?.endHour, hourPattern);
+    const endMinute = parsePart(fields?.endMinute, minutePattern);
+    const valid = (hour, minute) => hour >= 1 && hour <= 12 && minute >= 0 && minute <= 59;
+    if (!valid(startHour, startMinute) || !valid(endHour, endMinute)
+        || !['AM', 'PM'].includes(fields?.startPeriod) || !['AM', 'PM'].includes(fields?.endPeriod)) return null;
+    const toMinutes = (hour, minute, period) => ((hour % 12) + (period === 'PM' ? 12 : 0)) * 60 + minute;
+    const duration = toMinutes(endHour, endMinute, fields.endPeriod) - toMinutes(startHour, startMinute, fields.startPeriod);
+    return duration < 0 ? duration + 24 * 60 : duration;
+};
