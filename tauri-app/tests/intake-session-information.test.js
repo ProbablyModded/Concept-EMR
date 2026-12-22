@@ -29,6 +29,7 @@ test('intake time edits persist, calculate duration and survive rendering from s
         getPsychotherapyMinutes, parsePsychotherapyTimeEntry,
         updateIntakeSessionPeriodToggle: () => {},
         markDirty: () => dirty++,
+        updateIntakeNoteCompletion: () => {},
         intakeSessionInformationContainerEl: { querySelector: () => duration },
         intakeDurationWarningShown: new Map(), getAppointmentTaskKey: () => 'key', alert: () => {}
     };

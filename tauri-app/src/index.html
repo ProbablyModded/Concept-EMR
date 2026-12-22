@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.34</title>
+    <title>SmartEMR v4.0.35</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -4351,9 +4351,22 @@
                                  <button id="copyIntakeSessionBtn" class="btn" type="button" style="padding: 4px 8px; font-size: 0.8rem;" disabled>Copy All</button>
                              </div>
                              <div id="intakeSessionInformationContainer"></div>
+                             <div class="intake-session-information-card" style="margin-top:10px;">
+                                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                                     <div class="intake-session-information-title">Mental Status Exam</div>
+                                     <span id="intakeMseStatus" class="soap-mse-status is-incomplete">Incomplete</span>
+                                     <button id="openIntakeMentalStatusExamBtn" type="button" class="btn">Complete Exam</button>
+                                 </div>
+                             </div>
                              <div style="font-size: 0.85rem; color: var(--text-color-secondary); font-weight: 700; margin: 4px 0 6px;">Intake Session Prompts</div>
                              <div id="intakeFieldsContainer" class="audit-proofing-grid"></div>
+                             <div class="audit-proofing-field" style="margin-top:10px;">
+                                 <label for="intakeRecommendedFrequency">Recommended Session Frequency</label>
+                                 <input id="intakeRecommendedFrequency" class="setting-input" type="text" readonly placeholder="Set Prescribed Frequency in Treatment Plan" title="From Treatment Plan">
+                                 <button id="refreshIntakeFrequencyBtn" type="button" class="btn" style="margin-top:4px;font-size:0.8rem;">Update from Treatment Plan</button>
+                             </div>
                              <div id="intakeSignatureContainer"></div>
+                             <div id="intakeCompletionStatus" role="status" style="font-size:0.8rem;color:var(--text-color-secondary);margin-top:6px;"></div>
                          </div>
                      </div>
                  </div>
@@ -5364,6 +5377,7 @@
         import { getSupportedInterventionPurposes, getDescribedInterventionBankMatches } from './src/soap-intervention-evidence.js';
         import {
             formatIntakeSessionCopyText,
+            getMissingIntakeNoteFields,
             formatIntakeSessionForTreatmentPlanImport
         } from './src/intake-note-format.js';
         import { formatCompactDateEntry, parseCompactDateDigits } from './src/segmented-date-input.js';
@@ -6067,8 +6081,8 @@
                 { key: 'legalHistory', label: 'Legal History' },
                 { key: 'snap', label: 'SNAP' },
                 { key: 'otherImportantInformation', label: 'Other Important Information' },
-                { key: 'plan', label: 'Plan' },
-                { key: 'diagnosis', label: 'Diagnosis' }
+                { key: 'diagnosis', label: 'Diagnosis' },
+                { key: 'plan', label: 'Plan' }
             ];
             const DEFAULT_GUIDING_MODALITIES = ['Psychodynamic Psychotherapy', 'Narrative Therapy'];
             const GUIDING_MODALITY_OPTIONS = [
@@ -7493,14 +7507,56 @@
                     </div>`;
             };
 
-            const formatIntakeSessionForCopy = (intakeSession) => {
-                if (!intakeSession) return '';
+            const getIntakeRecommendedFrequency = (client, intakeSession) => (
+                normalizePrescribedFrequency(intakeSession?.recommendedSessionFrequency) || getClientPrescribedFrequency(client)
+            );
+            const getIntakeNoteMissingFields = (client, intakeSession) => {
+                if (!client || !intakeSession) return ['Select an intake note'];
+                return getMissingIntakeNoteFields({
+                    sessionInformation: getIntakeSessionInformationValues(client, intakeSession),
+                    mentalStatusExam: intakeSession.mentalStatusExam,
+                    promptFields: intakePromptFields.map(field => ({
+                        label: field.label, value: intakeSession.fields?.[field.key]
+                    })),
+                    recommendedFrequency: getIntakeRecommendedFrequency(client, intakeSession),
+                    signature: getIntakeSignatureText(intakeSession)
+                });
+            };
+            const updateIntakeNoteCompletion = () => {
+                const client = findClient(selectedClientId);
+                const intakeSession = findIntakeSession(client, selectedIntakeId);
+                if (intakeSession && !normalizePrescribedFrequency(intakeSession.recommendedSessionFrequency)) {
+                    const frequency = getClientPrescribedFrequency(client);
+                    if (frequency) {
+                        intakeSession.recommendedSessionFrequency = frequency;
+                        markDirty();
+                    }
+                }
+                const missing = getIntakeNoteMissingFields(client, intakeSession);
+                copyIntakeSessionBtn.disabled = missing.length > 0;
+                copyIntakeSessionBtn.title = missing.length ? 'Complete all intake fields before copying.' : 'Copy the complete intake note';
+                const status = document.getElementById('intakeCompletionStatus');
+                if (status) {
+                    status.textContent = missing.length ? `Still needed: ${missing.join(', ')}` : 'Intake complete and ready to copy.';
+                }
+                const examComplete = isMentalStatusExamComplete(intakeSession?.mentalStatusExam);
+                const examStatus = document.getElementById('intakeMseStatus');
+                if (examStatus) {
+                    examStatus.textContent = examComplete ? 'Complete' : 'Incomplete';
+                    examStatus.classList.toggle('is-complete', examComplete);
+                    examStatus.classList.toggle('is-incomplete', !examComplete);
+                }
+                const examButton = document.getElementById('openIntakeMentalStatusExamBtn');
+                if (examButton) examButton.textContent = examComplete ? 'Edit Exam' : 'Complete Exam';
+                const frequency = document.getElementById('intakeRecommendedFrequency');
+                if (frequency) frequency.value = getIntakeRecommendedFrequency(client, intakeSession);
+                const refresh = document.getElementById('refreshIntakeFrequencyBtn');
+                if (refresh) refresh.disabled = !intakeSession || !getClientPrescribedFrequency(client)
+                    || getIntakeRecommendedFrequency(client, intakeSession) === getClientPrescribedFrequency(client);
+            };
 
-                const activeClient = findClient(activeGoalGeneratorClientId);
-                const activeClientOwnsIntake = activeClient?.intakeSessions?.some(session =>
-                    session === intakeSession || (session?.id && session.id === intakeSession.id)
-                );
-                const client = activeClientOwnsIntake ? activeClient : findClient(selectedClientId);
+            const formatIntakeSessionForCopy = (intakeSession, client) => {
+                if (!intakeSession || !client) return '';
                 const sessionInformation = client
                     ? formatSoapSessionInformation(getIntakeSessionInformationValues(client, intakeSession))
                     : '';
@@ -7508,7 +7564,9 @@
                 const signatureText = getIntakeSignatureText(intakeSession);
                 return formatIntakeSessionCopyText({
                     sessionInformation,
+                    mentalStatusExam: intakeSession.mentalStatusExam,
                     promptFields,
+                    recommendedFrequency: getIntakeRecommendedFrequency(client, intakeSession),
                     signature: signatureText ? `Clinician / Credentials: ${signatureText}` : ''
                 });
             };
@@ -7619,6 +7677,7 @@
                 }
 
                 intakeSession.sessionInformation = fields;
+                updateIntakeNoteCompletion();
                 const minutes = getPsychotherapyMinutes(fields);
                 const durationInput = intakeSessionInformationContainerEl.querySelector('#intakeActualPsychotherapyMinutes');
                 if (durationInput) durationInput.value = minutes === null ? '' : `${minutes} minutes`;
@@ -7644,6 +7703,7 @@
                 const fields = getIntakeSessionInformationFields(intakeSession);
                 fields.dateOfService = document.getElementById('intakeDateOfServiceInput')?.value || '';
                 intakeSession.sessionInformation = fields;
+                updateIntakeNoteCompletion();
                 markDirty();
             };
 
@@ -11362,7 +11422,11 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
 
             const importIntakeSessionIntoGoalBuilder = (intakeSession) => {
-                const intakeText = formatIntakeSessionForTreatmentPlanImport(getIntakePromptCopyFields(intakeSession));
+                const client = findClient(activeGoalGeneratorClientId);
+                const intakeText = formatIntakeSessionForTreatmentPlanImport(getIntakePromptCopyFields(intakeSession), {
+                    mentalStatusExam: intakeSession.mentalStatusExam,
+                    recommendedFrequency: getIntakeRecommendedFrequency(client, intakeSession)
+                });
                 if (!intakeText) {
                     alert('The selected intake note does not contain any entered information.');
                     return false;
@@ -12150,6 +12214,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 renderIntakeSessionInformation(intakeSession, client);
                 renderIntakeFields(intakeSession);
                 renderIntakeSignature(intakeSession);
+                updateIntakeNoteCompletion();
                 initializeSingleDateInputs();
 
                 const auditProofing = getAuditProofingData(appointment);
@@ -12460,12 +12525,15 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     </select>
                 </div>`;
             }).join('');
-            const openMentalStatusExamModal = () => {
+            const openMentalStatusExamModal = (source = 'soap') => {
                 const client = findClient(selectedClientId);
-                const appointment = client ? findAppointment(client, selectedAppointmentId) : null;
-                if (!appointment) return;
-                mentalStatusExamTarget = { clientId: client.id, appointmentId: appointment.id };
-                const exam = appointment.soap?.mentalStatusExam || {};
+                const intake = source === 'intake' ? findIntakeSession(client, selectedIntakeId) : null;
+                const appointment = source === 'soap' && client ? findAppointment(client, selectedAppointmentId) : null;
+                if (!client || (!intake && !appointment)) return;
+                mentalStatusExamTarget = intake
+                    ? { clientId: client.id, intakeId: intake.id }
+                    : { clientId: client.id, appointmentId: appointment.id };
+                const exam = intake?.mentalStatusExam || appointment?.soap?.mentalStatusExam || {};
                 const fieldsContainer = document.getElementById('mentalStatusExamFields');
                 const notesInput = document.getElementById('mentalStatusExamAdditionalNotes');
                 const allNormalCheckbox = document.getElementById('mentalStatusExamAllNormal');
@@ -12482,22 +12550,28 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             const saveMentalStatusExam = () => {
                 const target = mentalStatusExamTarget;
                 const client = target ? findClient(target.clientId) : null;
-                const appointment = client && target ? findAppointment(client, target.appointmentId) : null;
-                if (!appointment) return;
+                const intake = client && target?.intakeId ? findIntakeSession(client, target.intakeId) : null;
+                const appointment = client && target?.appointmentId ? findAppointment(client, target.appointmentId) : null;
+                if (!intake && !appointment) return;
                 // Lock the note to the client's current EHR layout before the first
                 // saved field makes this appointment look like a legacy note.
-                captureSoapPlatformSnapshot(appointment, client);
+                if (appointment) captureSoapPlatformSnapshot(appointment, client);
                 const exam = Object.fromEntries(MENTAL_STATUS_EXAM_FIELDS.map(field => [
                     field.key,
                     String(document.querySelector(`[data-mse-field="${field.key}"]`)?.value || '')
                 ]));
                 exam.additionalNotes = String(document.getElementById('mentalStatusExamAdditionalNotes')?.value || '').trim();
-                if (!appointment.soap || typeof appointment.soap !== 'object') appointment.soap = { s: '', o: '', a: '', p: '' };
-                appointment.soap.mentalStatusExam = exam;
-                delete appointment.auditCheck;
+                if (intake) {
+                    intake.mentalStatusExam = exam;
+                } else {
+                    if (!appointment.soap || typeof appointment.soap !== 'object') appointment.soap = { s: '', o: '', a: '', p: '' };
+                    appointment.soap.mentalStatusExam = exam;
+                    delete appointment.auditCheck;
+                }
                 markDirty();
                 closeMentalStatusExamModal();
-                if (client.id === selectedClientId && appointment.id === selectedAppointmentId) renderSoap();
+                if (intake) updateIntakeNoteCompletion();
+                else if (client.id === selectedClientId && appointment.id === selectedAppointmentId) renderSoap();
             };
             const copyCompleteSoapNote = async () => {
                 const client = findClient(selectedClientId);
@@ -14066,6 +14140,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     id: crypto.randomUUID(),
                     createdAt: new Date().toISOString(),
                     clinicianCredentialsSnapshot: getClinicianInformationText() || data.clinicianCredentials || '',
+                    recommendedSessionFrequency: getClientPrescribedFrequency(client),
                     sessionInformation: {
                         dateOfService: getLocalDateInputValue(),
                         participantsNone: true,
@@ -14724,6 +14799,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 const client = findClient(selectedClientId);
                 if (!client) return;
                 client.prescribedFrequency = normalizePrescribedFrequency(clientPrescribedFrequencyEl.value);
+                updateIntakeNoteCompletion();
                 markDirty();
                 renderSoap();
                 updateGenerateNoteButtonState();
@@ -15287,6 +15363,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                 }
 
                 intakeSession.fields[e.target.dataset.intakeKey] = e.target.value;
+                updateIntakeNoteCompletion();
                 markDirty();
             });
 
@@ -15318,7 +15395,12 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             copyIntakeSessionBtn.addEventListener('click', async () => {
                 const client = findClient(selectedClientId);
                 const intakeSession = findIntakeSession(client, selectedIntakeId);
-                const text = formatIntakeSessionForCopy(intakeSession);
+                const missing = getIntakeNoteMissingFields(client, intakeSession);
+                if (missing.length) {
+                    updateIntakeNoteCompletion();
+                    return;
+                }
+                const text = formatIntakeSessionForCopy(intakeSession, client);
                 if (!text) {
                     alert('Enter intake information before copying.');
                     return;
@@ -18610,6 +18692,16 @@ This error cannot be fixed within this application's code; it requires a configu
 
             // --- Event Listeners ---
             copyAllSoapBtn?.addEventListener('click', () => void copyCompleteSoapNote());
+            document.getElementById('refreshIntakeFrequencyBtn')?.addEventListener('click', () => {
+                const client = findClient(selectedClientId);
+                const intake = findIntakeSession(client, selectedIntakeId);
+                const frequency = getClientPrescribedFrequency(client);
+                if (!intake || !frequency) return;
+                intake.recommendedSessionFrequency = frequency;
+                markDirty();
+                updateIntakeNoteCompletion();
+            });
+            document.getElementById('openIntakeMentalStatusExamBtn')?.addEventListener('click', () => openMentalStatusExamModal('intake'));
             document.getElementById('closeMentalStatusExamBtn')?.addEventListener('click', closeMentalStatusExamModal);
             document.getElementById('cancelMentalStatusExamBtn')?.addEventListener('click', closeMentalStatusExamModal);
             document.getElementById('saveMentalStatusExamBtn')?.addEventListener('click', saveMentalStatusExam);
