@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} fixes intake time formatting, psychotherapy duration calculation, and saving intake session information when navigating away.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds a structured Mental Status Exam and treatment-plan frequency to intake notes, with completion checks before copying.
           releaseDraft: true
           prerelease: false
 

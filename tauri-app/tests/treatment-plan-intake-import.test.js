@@ -7,8 +7,8 @@ for (const path of ['index.html', 'src/index.html']) {
         const html = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
         assert.match(html, /for="presentingProblemShorthandInput">Presenting Problem Shorthand<\/label>[\s\S]*?id="importIntakeNoteBtn"[^>]*>Import Intake Note/);
-        assert.match(html, /const formatIntakeSessionForCopy = \(intakeSession\) =>/);
-        assert.match(html, /const importIntakeSessionIntoGoalBuilder = \(intakeSession\) => \{[\s\S]*?formatIntakeSessionForTreatmentPlanImport\(getIntakePromptCopyFields\(intakeSession\)\)[\s\S]*?presentingProblemShorthandInput\.value = intakeText/);
+        assert.match(html, /const formatIntakeSessionForCopy = \(intakeSession, client\) =>/);
+        assert.match(html, /const importIntakeSessionIntoGoalBuilder = \(intakeSession\) => \{[\s\S]*?formatIntakeSessionForTreatmentPlanImport\(getIntakePromptCopyFields\(intakeSession\)[\s\S]*?presentingProblemShorthandInput\.value = intakeText/);
         assert.match(html, /formatIntakeSessionCopyText\(\{[\s\S]*?sessionInformation,[\s\S]*?signature:/);
         assert.doesNotMatch(html.match(/const importIntakeSessionIntoGoalBuilder = \(intakeSession\) => \{([\s\S]*?)\n            \};/)?.[1] || '', /sessionInformation|signature|formatIntakeSessionForCopy/);
         assert.match(html, /const client = findClient\(activeGoalGeneratorClientId\);[\s\S]*?const intakeSessions = \(Array\.isArray\(client\.intakeSessions\) \? client\.intakeSessions : \[\]\)/);
