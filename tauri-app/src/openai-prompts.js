@@ -1,5 +1,7 @@
+import { SOAP_CHART_TEXT_RULE } from './soap-generated-text.js';
+
 // Version changes identify the prompt set used in later blinded evaluations.
-export const OPENAI_PROMPT_VERSION = 'openai-clinical-v2';
+export const OPENAI_PROMPT_VERSION = 'openai-clinical-v3';
 
 const evidenceRules = [
     'Use the current session as evidence of what was reported, observed, done, or experienced.',
@@ -31,9 +33,10 @@ export function buildOpenAICoreSoapPrompt(guidance = '', suggestionRange = '8–
         'Use plain-language goal descriptions without internal IDs. Do not claim a goal was addressed without session evidence.',
         'Map symptom context to S and functional impact and progress/response to A when supplied. Leave Session Focus, interventions, Diagnostic Support and Medical Necessity for after Objective approval. Presenting Problem is copied from the treatment plan.',
         'For o_suggestion, return ' + suggestionRange + ' distinct supported candidate statements when available. Use fewer when evidence is limited. Each candidate should capture a different observation, action or response. Do not paraphrase an existing candidate or split a single action across relationships merely to increase the count. Never pad.',
-        'For a_suggestion and p_suggestion, suggest concise evidence-preserving revisions or identify missing documentation. Do not introduce new clinical facts.',
+        'For a_suggestion and p_suggestion, return only concise chart-ready revisions supported by the record. Omit drafting advice and missing-documentation reminders. Do not introduce new clinical facts.',
         'Return s, o, a, p as chart-ready text and o_suggestion, a_suggestion, p_suggestion as arrays of strings.',
-        guidance
+        guidance,
+        SOAP_CHART_TEXT_RULE
     ].filter(Boolean).join('\n\n');
 }
 
