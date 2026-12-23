@@ -1,7 +1,8 @@
 import { SOAP_CHART_TEXT_RULE } from './soap-generated-text.js';
+import { INTERVENTION_PURPOSE_RULE } from './soap-intervention-evidence.js';
 
 // Version changes identify the prompt set used in later blinded evaluations.
-export const OPENAI_PROMPT_VERSION = 'openai-clinical-v3';
+export const OPENAI_PROMPT_VERSION = 'openai-clinical-v4';
 
 const evidenceRules = [
     'Use the current session as evidence of what was reported, observed, done, or experienced.',
@@ -60,8 +61,8 @@ const taskGuidance = Object.freeze({
     medicalNecessity: 'Write one brief statement connecting the documented diagnosis and current clinical or functional need to continued skilled treatment. Prioritize mental-health need when co-occurring substance use is present. Include substance use only when relevant and supported. Avoid intervention lists.',
     sessionFocus: 'Describe how the documented presenting problem appeared in this session in 1–2 concise sentences. Omit unsupported links.',
     supportFields: 'Return only requested fields. Ground each field in the current session. Preserve the supplied taxonomies, item mapping and review status. Use empty values when evidence is absent.',
-    interventionPurpose: 'Identify actual therapeutic actions in Objective. Return each intervention name and one short documented purpose. Use “• Intervention name - purpose” bullets with parallel phrasing. Combine repeated descriptions of the same action and purpose. Use Ct and Writer. Do not infer outcomes or assign a technique from the modality alone.',
-    interventionEvidence: 'Identify distinct therapeutic actions in Objective, including clearly described actions without formal names. For each return the name, brief purpose and a verbatim Objective excerpt showing the action. Exclude topics alone.',
+    interventionPurpose: INTERVENTION_PURPOSE_RULE + ' Return “• Intervention name - purpose” bullets. Combine repeated descriptions of the same action and purpose. Use Ct and Writer. Do not infer outcomes.',
+    interventionEvidence: INTERVENTION_PURPOSE_RULE + ' For each action return the name, brief purpose and a verbatim Objective excerpt showing the action. Exclude topics alone.',
     interventionBank: 'Match documented actions and their targets to exact allowed bank names. Exclude future plans, topics alone and techniques only considered. Return every distinct supported match.'
 });
 
