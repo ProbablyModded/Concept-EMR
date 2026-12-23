@@ -10943,7 +10943,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     fieldInstructions.push(SOAP_MEDICAL_NECESSITY_GUIDANCE);
                 }
                 if (requested.has('interventionsAndPurpose')) {
-                    fieldInstructions.push('For Interventions and Purpose, use the completed Objective section. ' + INTERVENTION_PURPOSE_RULE + ' Return interventions_and_purpose as an array of objects in this exact shape: [{"intervention":"Exact bank name or necessary descriptive name","purpose":"Brief past tense purpose"}]. If no intervention was identified, return an empty array.');
+                    fieldInstructions.push('For Interventions and Purpose, use the completed Objective section and the exact interventions identified from it. ' + INTERVENTION_PURPOSE_RULE + ' Return interventions_and_purpose as an array of objects in this exact shape: [{"intervention":"Exact bank name or necessary descriptive name","purpose":"Brief past tense purpose"}]. If no intervention was identified, return an empty array.');
                 }
                 if (requested.has('symptoms')) {
                     fieldInstructions.push('Symptoms: select only symptoms explicitly reported or clearly described in the session record. Return symptoms as an array of exact taxonomy strings, with no additions or paraphrases. Choose only supported terms and return an empty array when none are documented. Avoid duplicate terms. Allowed terms: ' + JSON.stringify(SOAP_SYMPTOM_OPTIONS) + '.');
@@ -10997,7 +10997,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     + (requested.has('interventionsAndPurpose')
                         ? '\n\nAllowed intervention bank (prefer exact supported entries):\n'
                             + (getInterventionBankNames(client, appointment).map(name => `- ${name}`).join('\n') || '- None')
-                            + '\nPreviously identified from Objective (verify against the record):\n'
+                            + '\nInterventions identified from the organized Objective section (use these names only) when supported; supplement only if no bank entry fits a distinct documented action:\n'
                             + (interventionsForPurpose.length ? interventionsForPurpose.map(name => `- ${name}`).join('\n') : '- None')
                         : '')
                     + (requested.has('interventionsAndPurpose')
