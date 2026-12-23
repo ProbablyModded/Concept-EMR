@@ -5,6 +5,72 @@ const comparable = value => String(value ?? '').toLowerCase()
 
 const textValue = value => typeof value === 'string' ? value.trim() : '';
 
+export const INTERVENTION_PURPOSE_RULE = [
+    'Describe interventions that actually occurred using past tense for the action and purpose.',
+    'Use the most specific matching name from the supplied intervention bank whenever the Objective supports it. Prefer these names over synonyms or newly invented labels.',
+    'Include a concise, descriptive intervention outside the bank only when no bank entry adequately describes a distinct documented action. Do not add interventions to meet a count.',
+    'Return the exact bank name in the intervention field when matched. Write each purpose as a short past tense clause, such as "Helped Ct identify recurring attachment expectations." Avoid claiming an outcome that was not documented.'
+].join(' ');
+
+const withoutModality = value => String(value || '').trim().replace(/^[^:–—]{1,30}(?:\:|\s[–—])\s*/, '');
+const nameToken = value => comparable(withoutModality(value));
+
+// Keep the bank name for matching and copying while displaying a past tense action.
+export function formatInterventionActionLabel(name) {
+    const label = withoutModality(name);
+    if (!label) return '';
+    const replacements = [
+        [/^exploration of\s+/i, 'Explored '], [/^explore\s+/i, 'Explored '],
+        [/^identifying\s+/i, 'Identified '], [/^developing\s+/i, 'Developed '],
+        [/^eliciting\s+/i, 'Elicited '], [/^evoking\s+/i, 'Evoked '],
+        [/^choreographing\s+/i, 'Choreographed '], [/^restructuring\s+/i, 'Restructured '],
+        [/^use of\s+/i, 'Used '], [/^used\s+/i, 'Used '], [/^explored\s+/i, 'Explored ']
+    ];
+    for (const [pattern, replacement] of replacements) {
+        if (pattern.test(label)) return label.replace(pattern, replacement);
+    }
+    if (/^(?:identified|developed|elicited|evoked|reframed|deconstructed|validated|reviewed|examined|helped|assisted|addressed|practiced)\b/i.test(label)) return label;
+    return 'Used ' + label;
+}
+
+export function resolveInterventionBankName(name, bank = []) {
+    const token = comparable(name);
+    if (!token) return '';
+    const exact = bank.find(entry => comparable(entry) === token);
+    if (exact) return exact;
+    const matches = bank.filter(entry => nameToken(entry) === nameToken(name)
+        || comparable(formatInterventionActionLabel(entry)) === token);
+    return matches.length === 1 ? matches[0] : '';
+}
+
+export function formatGeneratedInterventionPurposes(text, bank = []) {
+    const seen = new Set();
+    return String(text || '').split(/\r?\n/).flatMap(line => {
+        const clean = line.replace(/^\s*(?:[•*-]|\d+[.)])\s*/, '').trim();
+        const separator = clean.indexOf(' - ');
+        if (separator < 1) return [];
+        const name = clean.slice(0, separator).trim();
+        let purpose = clean.slice(separator + 3).trim();
+        if (/^to\s+/i.test(purpose)) purpose = 'Worked ' + purpose[0].toLowerCase() + purpose.slice(1);
+        else if (/^help\s+/i.test(purpose)) purpose = 'Helped ' + purpose.slice(5);
+        else if (/^(?:identify|explore|clarify|support|address|examine|develop|practice|recognize|understand)\b/i.test(purpose)) {
+            purpose = 'Worked to ' + purpose[0].toLowerCase() + purpose.slice(1);
+        }
+        const canonical = resolveInterventionBankName(name, bank);
+        const label = formatInterventionActionLabel(canonical || name);
+        const key = comparable(label);
+        if (!key || !purpose || seen.has(key)) return [];
+        seen.add(key);
+        return ['• ' + label + ' - ' + purpose];
+    }).join('\n');
+}
+
+export function getInterventionNameFromActionLabel(label, bank = []) {
+    const token = comparable(label);
+    const match = bank.find(name => comparable(formatInterventionActionLabel(name)) === token);
+    return match || String(label || '').replace(/^Used\s+/i, '').trim();
+}
+
 // Require a passage from Objective for each generated intervention.
 export function getSupportedInterventionPurposes(payload, objective) {
     const raw = payload?.interventions_and_purpose ?? payload?.interventionsAndPurpose ?? [];
