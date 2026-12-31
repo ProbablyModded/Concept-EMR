@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.37</title>
+    <title>SmartEMR v4.0.38</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -933,6 +933,76 @@
             min-width: 0;
         }
 
+        .client-name-stack {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            min-width: 0;
+            gap: 3px;
+        }
+        .client-next-appointment {
+            color: var(--text-color-secondary);
+            font-size: 0.68rem;
+            font-weight: 400;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+        .client-next-appointment.is-past-due { color: #d97706; }
+        .next-appointment-panel {
+            margin: 8px 0;
+            padding: 10px;
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+        }
+        .next-appointment-heading, .next-appointment-toolbar, .next-appointment-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .next-appointment-heading { margin-bottom: 8px; font-weight: 700; }
+        .next-appointment-fields {
+            display: grid;
+            gap: 7px;
+        }
+        .next-appointment-fields label {
+            display: grid;
+            gap: 3px;
+            color: var(--text-color-secondary);
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .next-appointment-fields input, .next-appointment-fields select, .next-appointment-fields textarea {
+            width: 100%;
+            min-width: 0;
+            padding: 6px 8px;
+            border: 1px solid var(--input-border);
+            border-radius: 5px;
+            background: var(--input-bg);
+            color: var(--input-text);
+            font: inherit;
+        }
+        .next-appointment-date-time {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .next-appointment-date-time label { flex: 1 1 130px; min-width: 0; }
+        .next-appointment-status { font-size: 0.75rem; color: var(--text-color-secondary); }
+        .next-appointment-status.is-complete { color: #16a34a; }
+        .next-appointment-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--panel-border);
+        }
+        .next-appointment-row small { display: block; color: var(--text-color-secondary); margin-top: 3px; }
+        .next-appointment-toolbar { justify-content: flex-start; margin: 12px 0; }
+        .next-appointment-toolbar button[aria-pressed="true"] { outline: 2px solid var(--item-active-border-color); }
         .client-name-label {
             min-width: 0;
             overflow: hidden;
@@ -4159,6 +4229,7 @@
                     <button id="addClientBtn" class="add-btn">+</button>
                 </div>
                 <div class="panel-content client-panel-content">
+                    <button id="openNextAppointmentsBtn" class="btn" type="button" style="width: 100%; margin-bottom: 8px;">Next Appointments</button>
                     <section class="today-sessions-section">
                         <div class="client-section-header today-sessions-header">
                             <div class="client-section-title-group">
@@ -4323,6 +4394,10 @@
                      <div class="panel-content">
                          <div id="regularSessionFields">
                          <textarea id="sessionInfo" placeholder="Select an appointment to enter session details..." disabled autocorrect="off" autocapitalize="off" spellcheck="true"></textarea>
+                         <div id="nextAppointmentPanel" class="next-appointment-panel hidden">
+                             <div class="next-appointment-heading"><span>Next Appointment</span><span class="next-appointment-status">Required</span></div>
+                             <div id="nextAppointmentFields" class="next-appointment-fields"></div>
+                         </div>
                          <div id="auditProofingBlock" class="audit-proofing-block">
                              <div style="font-size: 0.85rem; color: var(--text-color-secondary); font-weight: 700; margin-bottom: 6px;">Audit-Proofing</div>
                              <div class="audit-proofing-grid">
@@ -4975,6 +5050,33 @@
         </div>
     </div>
 
+    <div id="nextAppointmentsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nextAppointmentsTitle">
+        <div class="modal-content" style="max-width: 620px; max-height: 85vh; overflow-y: auto;">
+            <div class="next-appointment-heading">
+                <h2 id="nextAppointmentsTitle" style="margin: 0;">Next Appointments</h2>
+                <button id="closeNextAppointmentsBtn" class="action-btn" type="button" aria-label="Close next appointments">×</button>
+            </div>
+            <div id="nextAppointmentsListView">
+                <div class="next-appointment-toolbar" id="nextAppointmentFilters" aria-label="Filter appointments">
+                    <button type="button" class="btn" data-next-filter="upcoming" aria-pressed="true">Upcoming</button>
+                    <button type="button" class="btn" data-next-filter="pending" aria-pressed="false">Pending</button>
+                    <button type="button" class="btn" data-next-filter="past-due" aria-pressed="false">Past due</button>
+                    <button type="button" class="btn" data-next-filter="all" aria-pressed="false">All</button>
+                </div>
+                <div id="nextAppointmentsList"></div>
+            </div>
+            <div id="nextAppointmentEditView" class="hidden">
+                <h3 id="nextAppointmentEditTitle"></h3>
+                <p class="next-appointment-status">Updates the current schedule. Previously documented session notes stay unchanged.</p>
+                <div id="nextAppointmentEditFields" class="next-appointment-fields"></div>
+                <div class="next-appointment-actions" style="justify-content: flex-end; margin-top: 12px;">
+                    <button id="cancelNextAppointmentEditBtn" class="btn" type="button">Cancel</button>
+                    <button id="saveNextAppointmentEditBtn" class="btn" type="button">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="archivedClientsModal" class="modal-overlay hidden">
         <div class="modal-content" style="max-width:680px; max-height:85vh; overflow-y:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; padding-bottom:0.75rem; border-bottom:1px solid var(--modal-header-border);">
@@ -5374,6 +5476,11 @@
         } from '/src/state-persistence.js';
         import { migrateClientProfileFields } from '/src/client-profile-migration.js';
         import { buildSoapCopySectionBlocks } from './src/soap-copy-format.js';
+        import {
+            normalizeNextAppointment, isNextAppointmentComplete, formatNextAppointmentSummary,
+            formatNextAppointmentPlan, updateDocumentedNextAppointmentPlan, getLatestNextAppointmentSource,
+            getClientNextAppointment, getNextAppointmentBucket
+        } from './src/next-appointment.js';
         import { SOAP_CHART_TEXT_RULE, cleanSoapGeneratedText, cleanSoapCoreResponse } from './src/soap-generated-text.js';
         import {
             INTERVENTION_PURPOSE_RULE, formatGeneratedInterventionPurposes, getInterventionNameFromActionLabel,
@@ -5881,7 +5988,10 @@
                 const isBusy = Boolean(appointment && (isGenerating
                     || isObjectiveOrganizationInFlight({ clientId: client.id, appointmentId: appointment.id })
                     || isObjectiveReviewPreparationInFlight({ clientId: client.id, appointmentId: appointment.id })));
-                generateNoteBtn.disabled = !appointment || !hasAppointmentGenerationInput(appointment) || isBusy;
+                generateNoteBtn.disabled = !appointment || !hasAppointmentGenerationInput(appointment)
+                    || !isNextAppointmentComplete(appointment.nextAppointment) || isBusy;
+                generateNoteBtn.title = appointment && !isNextAppointmentComplete(appointment.nextAppointment)
+                    ? 'Complete Next Appointment before generating a SOAP note.' : '';
                 const actionLabel = isGenerating ? 'Generating Note...' : isBusy ? 'Processing...' : 'Generate Note';
                 generateNoteBtn.title = actionLabel;
                 generateNoteBtn.setAttribute('aria-label', actionLabel);
@@ -11700,6 +11810,49 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             };
             
             // --- UI Rendering ---
+            const getNextAppointmentFieldsMarkup = () => `
+                <label>Follow-up status
+                    <select data-next-field="status">
+                        <option value="">Choose a status</option>
+                        <option value="scheduled">Scheduled</option>
+                        <option value="pending">Pending scheduling</option>
+                        <option value="none">No follow-up planned</option>
+                    </select>
+                </label>
+                <div class="next-appointment-date-time" data-next-when="scheduled">
+                    <label>Date <input type="date" data-next-field="date"></label>
+                    <label>Time (optional) <input type="time" data-next-field="time"></label>
+                </div>
+                <label data-next-when="none">Reason
+                    <textarea rows="2" data-next-field="reason" placeholder="Document the reason no follow-up is planned"></textarea>
+                </label>
+                <div class="next-appointment-status" data-next-completion role="status"></div>`;
+            const readNextAppointmentFields = (root) => Object.fromEntries(
+                [...root.querySelectorAll('[data-next-field]')].map(field => [field.dataset.nextField, field.value])
+            );
+            const updateNextAppointmentFields = (root) => {
+                const value = readNextAppointmentFields(root);
+                root.querySelectorAll('[data-next-when]').forEach(field => {
+                    field.classList.toggle('hidden', field.dataset.nextWhen !== value.status);
+                });
+                const status = root.querySelector('[data-next-completion]');
+                const complete = isNextAppointmentComplete(value);
+                status.textContent = complete ? 'Follow-up documented' : 'Complete the follow-up status and required details.';
+                status.classList.toggle('is-complete', complete);
+            };
+            const fillNextAppointmentFields = (root, value) => {
+                const next = normalizeNextAppointment(value);
+                root.querySelectorAll('[data-next-field]').forEach(field => { field.value = next[field.dataset.nextField] || ''; });
+                updateNextAppointmentFields(root);
+            };
+            const renderNextAppointmentPanel = (appointment) => {
+                const panel = document.getElementById('nextAppointmentPanel');
+                const fields = document.getElementById('nextAppointmentFields');
+                panel.classList.toggle('hidden', !appointment);
+                if (!fields.children.length) fields.innerHTML = getNextAppointmentFieldsMarkup();
+                fillNextAppointmentFields(fields, appointment?.nextAppointment);
+            };
+
             const renderClients = () => {
                 normalizeClientData();
 
@@ -11708,7 +11861,10 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         <div class="client-item-main">
                             <div class="client-item-leading">
                                 ${listType === 'today' ? `<span class="today-session-rank">${todayIndex + 1}</span>` : ''}
-                                <span class="client-name-label">${client.name || 'Untitled Client'}</span>
+                                <div class="client-name-stack">
+                                    <span class="client-name-label">${escapeGoalDraftHtml(client.name || 'Untitled Client')}</span>
+                                    <span class="client-next-appointment ${getNextAppointmentBucket(getClientNextAppointment(client)) === 'past-due' ? 'is-past-due' : ''}">Next: ${escapeGoalDraftHtml(formatNextAppointmentSummary(getClientNextAppointment(client)))}</span>
+                                </div>
                             </div>
                         </div>
                         <div class="action-buttons client-action-buttons">
@@ -12237,6 +12393,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                     sessionInfoEl.style.flex = '0 0 auto';
                 }
 
+                renderNextAppointmentPanel(appointment);
                 regularSessionFieldsEl.classList.toggle('hidden', !!intakeSession);
                 intakeSessionBlockEl.classList.toggle('hidden', !intakeSession);
                 copyIntakeSessionBtn.disabled = !intakeSession;
@@ -16635,6 +16792,11 @@ Requirements:
                     alert(getSoapGenerationRequirementMessage(missingSoapRequirements));
                     return;
                 }
+                if (!appointment || !isNextAppointmentComplete(appointment.nextAppointment)) {
+                    alert('Complete Next Appointment before generating a SOAP note.');
+                    document.getElementById('nextAppointmentFields')?.querySelector('[data-next-field="status"]')?.focus();
+                    return;
+                }
                 if (!selectedModel) {
                     alert('Please connect to a provider and select a model in Settings.');
                     return;
@@ -16784,6 +16946,14 @@ Requirements:
                      if (key === 's') delete appointment.soap[suggestionKey];
                      else appointment.soap[suggestionKey] = suggestions;
                  });
+
+                 delete appointment.soap.nextAppointmentPlanText;
+                 const nextAppointmentPlan = formatNextAppointmentPlan(appointment.nextAppointment);
+                 if (nextAppointmentPlan && isSoapPlatformSectionEnabled(client, 'p')) {
+                     appointment.soap.nextAppointmentPlanText = '• ' + nextAppointmentPlan;
+                     appointment.soap.p = [String(appointment.soap.p || '').trim(), appointment.soap.nextAppointmentPlanText]
+                         .filter(Boolean).join('\n');
+                 }
 
                  alignSoapSectionsByObjectiveOrder(appointment.soap);
 
@@ -18758,6 +18928,126 @@ This error cannot be fixed within this application's code; it requires a configu
             soapContentEl.addEventListener('input', () => queueMicrotask(updateSoapCompletionIndicator));
             soapContentEl.addEventListener('change', () => queueMicrotask(updateSoapCompletionIndicator));
             addClientBtn.addEventListener('click', openAddClientModal);
+            const nextAppointmentFields = document.getElementById('nextAppointmentFields');
+            const saveNextAppointmentFields = () => {
+                const client = findClient(selectedClientId);
+                const appointment = findAppointment(client, selectedAppointmentId);
+                if (!appointment || recordViewClearedForSelectedClient) return;
+                const next = readNextAppointmentFields(nextAppointmentFields);
+                if (JSON.stringify(appointment.nextAppointment) === JSON.stringify(next)) return;
+                appointment.nextAppointment = next;
+                if (appointment.soap?.nextAppointmentPlanText) {
+                    const updated = updateDocumentedNextAppointmentPlan(
+                        appointment.soap.p, appointment.soap.nextAppointmentPlanText, next
+                    );
+                    appointment.soap.p = updated.plan;
+                    appointment.soap.nextAppointmentPlanText = updated.generatedText;
+                    const planEditor = document.getElementById('soapP');
+                    if (planEditor && planEditor.value !== updated.plan) planEditor.value = updated.plan;
+                }
+                const source = getLatestNextAppointmentSource(client);
+                if (source?.id === appointment.id) delete client.nextAppointmentScheduleOverride;
+                delete appointment.auditCheck;
+                updateNextAppointmentFields(nextAppointmentFields);
+                updateGenerateNoteButtonState();
+                renderClients();
+                markDirty();
+            };
+            nextAppointmentFields.addEventListener('input', saveNextAppointmentFields);
+            nextAppointmentFields.addEventListener('change', saveNextAppointmentFields);
+
+            const nextAppointmentsModal = document.getElementById('nextAppointmentsModal');
+            const nextAppointmentsListView = document.getElementById('nextAppointmentsListView');
+            const nextAppointmentEditView = document.getElementById('nextAppointmentEditView');
+            const nextAppointmentEditFields = document.getElementById('nextAppointmentEditFields');
+            let nextAppointmentFilter = 'upcoming';
+            let nextAppointmentEditingClientId = null;
+            const renderNextAppointmentsList = () => {
+                const list = document.getElementById('nextAppointmentsList');
+                const entries = (data.clients || []).map(client => ({
+                    client, next: getClientNextAppointment(client)
+                })).map(entry => ({ ...entry, bucket: getNextAppointmentBucket(entry.next) }))
+                    .filter(entry => nextAppointmentFilter === 'all' || entry.bucket === nextAppointmentFilter)
+                    .sort((a, b) => {
+                        const left = a.next.date || '9999';
+                        const right = b.next.date || '9999';
+                        return left.localeCompare(right) || (a.next.time || '').localeCompare(b.next.time || '')
+                            || String(a.client.name || '').localeCompare(String(b.client.name || ''));
+                    });
+                list.innerHTML = entries.length ? entries.map(({ client, next, bucket }) => `
+                    <div class="next-appointment-row">
+                        <div><strong>${escapeGoalDraftHtml(client.name || 'Untitled Client')}</strong>
+                            <small>${escapeGoalDraftHtml(formatNextAppointmentSummary(next))} · ${escapeGoalDraftHtml({
+                                upcoming: 'Scheduled', 'past-due': 'Past due', pending: 'Pending',
+                                none: 'No follow-up', undocumented: 'Not documented'
+                            }[bucket])}</small>
+                        </div>
+                        <div class="next-appointment-actions">
+                            <button class="btn" type="button" data-next-action="open" data-client-id="${escapeGoalDraftHtml(client.id)}">Open client</button>
+                            <button class="btn" type="button" data-next-action="edit" data-client-id="${escapeGoalDraftHtml(client.id)}">Edit schedule</button>
+                        </div>
+                    </div>`).join('') : '<p class="next-appointment-status">No appointments in this view.</p>';
+                document.querySelectorAll('[data-next-filter]').forEach(button => {
+                    button.setAttribute('aria-pressed', String(button.dataset.nextFilter === nextAppointmentFilter));
+                });
+            };
+            const showNextAppointmentsList = () => {
+                nextAppointmentEditingClientId = null;
+                nextAppointmentEditView.classList.add('hidden');
+                nextAppointmentsListView.classList.remove('hidden');
+                renderNextAppointmentsList();
+            };
+            document.getElementById('openNextAppointmentsBtn').addEventListener('click', () => {
+                nextAppointmentFilter = 'upcoming';
+                showNextAppointmentsList();
+                nextAppointmentsModal.classList.remove('hidden');
+                document.getElementById('closeNextAppointmentsBtn').focus();
+            });
+            document.getElementById('closeNextAppointmentsBtn').addEventListener('click', () => {
+                nextAppointmentsModal.classList.add('hidden');
+            });
+            document.getElementById('nextAppointmentFilters').addEventListener('click', event => {
+                const button = event.target.closest('[data-next-filter]');
+                if (!button) return;
+                nextAppointmentFilter = button.dataset.nextFilter;
+                renderNextAppointmentsList();
+            });
+            document.getElementById('nextAppointmentsList').addEventListener('click', event => {
+                const button = event.target.closest('[data-next-action]');
+                const client = button && findClient(button.dataset.clientId);
+                if (!client) return;
+                if (button.dataset.nextAction === 'open') {
+                    nextAppointmentsModal.classList.add('hidden');
+                    selectClient(client.id);
+                    return;
+                }
+                nextAppointmentEditingClientId = client.id;
+                document.getElementById('nextAppointmentEditTitle').textContent = 'Edit schedule · ' + (client.name || 'Client');
+                nextAppointmentEditFields.innerHTML = getNextAppointmentFieldsMarkup();
+                fillNextAppointmentFields(nextAppointmentEditFields, getClientNextAppointment(client));
+                nextAppointmentsListView.classList.add('hidden');
+                nextAppointmentEditView.classList.remove('hidden');
+                nextAppointmentEditFields.querySelector('select').focus();
+            });
+            nextAppointmentEditFields.addEventListener('input', () => updateNextAppointmentFields(nextAppointmentEditFields));
+            nextAppointmentEditFields.addEventListener('change', () => updateNextAppointmentFields(nextAppointmentEditFields));
+            document.getElementById('cancelNextAppointmentEditBtn').addEventListener('click', showNextAppointmentsList);
+            document.getElementById('saveNextAppointmentEditBtn').addEventListener('click', () => {
+                const client = findClient(nextAppointmentEditingClientId);
+                const next = readNextAppointmentFields(nextAppointmentEditFields);
+                if (!client || !isNextAppointmentComplete(next)) {
+                    updateNextAppointmentFields(nextAppointmentEditFields);
+                    return;
+                }
+                client.nextAppointmentScheduleOverride = {
+                    ...next,
+                    sourceAppointmentId: getLatestNextAppointmentSource(client)?.id || ''
+                };
+                markDirty();
+                renderClients();
+                showNextAppointmentsList();
+            });
+
             archivedClientsBtn.addEventListener('click', () => {
                 fullRender();
                 archivedClientsModal.classList.remove('hidden');
