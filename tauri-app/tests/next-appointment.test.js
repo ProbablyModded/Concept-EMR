@@ -40,6 +40,8 @@ test('schedule edits preserve session documentation and apply only to their sour
     assert.equal(getClientNextAppointment(client).status, 'pending');
     client.appointments[2].nextAppointment = { status: 'scheduled', date: '' };
     assert.equal(formatNextAppointmentSummary(getClientNextAppointment(client)), 'Not documented');
+    client.appointments[2].nextAppointment = { status: '', date: '', time: '', reason: '' };
+    assert.equal(formatNextAppointmentSummary(getClientNextAppointment(client)), 'Not documented');
 });
 
 test('schedule filters distinguish upcoming, past due and pending', () => {
