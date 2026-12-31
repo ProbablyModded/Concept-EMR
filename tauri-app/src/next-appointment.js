@@ -57,7 +57,7 @@ export function formatNextAppointmentPlan(value) {
 export function getLatestNextAppointmentSource(client) {
     return (Array.isArray(client?.appointments) ? client.appointments : [])
         .map((appointment, index) => ({ appointment, index, timestamp: Date.parse(appointment?.date) || 0 }))
-        .filter(({ appointment }) => Boolean(normalizeNextAppointment(appointment?.nextAppointment).status))
+        .filter(({ appointment }) => appointment?.nextAppointment && typeof appointment.nextAppointment === 'object')
         .sort((a, b) => b.timestamp - a.timestamp || b.index - a.index)[0]?.appointment || null;
 }
 
