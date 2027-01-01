@@ -80,3 +80,59 @@ test('client banks show only the date and reserve the time for the tooltip', asy
     assert.equal(getNextAppointmentBankDisplay({ status: 'scheduled', date: '2026-02-30' }), null);
     assert.equal(getNextAppointmentBankDisplay({ status: 'none', reason: 'Care transferred.' }), null);
 });
+
+test('adds appointments for a local calendar day in time order without duplicates', async () => {
+    const { getLocalAppointmentDate, addDatedAppointmentsToSessionQueue } = await import('../src/next-appointment.js');
+    const now = new Date(2026, 11, 31, 23, 30);
+    assert.equal(getLocalAppointmentDate(0, now), '2026-12-31');
+    assert.equal(getLocalAppointmentDate(1, now), '2027-01-01');
+    const client = (id, date, time, status = 'scheduled') => ({
+        id, appointments: [{ id: 'session-' + id, date: '2026-12-01', nextAppointment: { status, date, time } }]
+    });
+    const clients = [
+        client('late', '2026-12-31', '16:00'),
+        client('early', '2026-12-31', '09:00'),
+        client('untimed', '2026-12-31', ''),
+        client('tomorrow', '2027-01-01', '08:00'),
+        client('pending', '2026-12-31', '10:00', 'pending'),
+        { id: 'manual', appointments: [] }
+    ];
+    const first = addDatedAppointmentsToSessionQueue(['manual', 'late'], clients, getLocalAppointmentDate(0, now));
+    assert.deepEqual(first.ids, ['early', 'late', 'untimed', 'manual']);
+    assert.equal(first.addedCount, 2);
+    assert.equal(first.alreadyQueuedCount, 1);
+    assert.equal(first.changed, true);
+    const second = addDatedAppointmentsToSessionQueue(first.ids, clients, getLocalAppointmentDate(1, now), first.slots);
+    assert.deepEqual(second.ids, ['early', 'late', 'untimed', 'tomorrow', 'manual']);
+    assert.equal(second.addedCount, 1);
+    const repeated = addDatedAppointmentsToSessionQueue(second.ids, clients, getLocalAppointmentDate(1, now), second.slots);
+    assert.equal(repeated.addedCount, 0);
+    assert.equal(repeated.alreadyQueuedCount, 1);
+    assert.equal(repeated.changed, false);
+});
+
+test('queue additions use the current schedule override and leave the queue alone when no dates match', async () => {
+    const { addDatedAppointmentsToSessionQueue } = await import('../src/next-appointment.js');
+    const clients = [{
+        id: 'client', appointments: [{ id: 'session', date: '2026-10-01', nextAppointment: { status: 'scheduled', date: '2026-10-02', time: '10:00' } }],
+        nextAppointmentScheduleOverride: { sourceAppointmentId: 'session', status: 'scheduled', date: '2026-10-03', time: '11:00' }
+    }];
+    assert.deepEqual(addDatedAppointmentsToSessionQueue(['manual'], clients, '2026-10-02'), {
+        ids: ['manual'], slots: {}, addedCount: 0, alreadyQueuedCount: 0, changed: false
+    });
+    assert.deepEqual(addDatedAppointmentsToSessionQueue(['manual'], clients, '2026-10-03').ids, ['client', 'manual']);
+});
+
+test('queued slots keep their time order when a client later documents a different follow-up', async () => {
+    const { addDatedAppointmentsToSessionQueue } = await import('../src/next-appointment.js');
+    const clients = [
+        { id: 'a', appointments: [{ id: 'a1', date: '2026-10-01', nextAppointment: { status: 'scheduled', date: '2026-10-02', time: '09:00' } }] },
+        { id: 'b', appointments: [{ id: 'b1', date: '2026-10-01', nextAppointment: { status: 'scheduled', date: '2026-10-02', time: '10:00' } }] },
+        { id: 'c', appointments: [{ id: 'c1', date: '2026-10-01', nextAppointment: { status: 'scheduled', date: '2026-10-03', time: '08:00' } }] }
+    ];
+    const first = addDatedAppointmentsToSessionQueue([], clients, '2026-10-02');
+    clients[0].appointments.push({ id: 'a2', date: '2026-10-02', nextAppointment: { status: 'scheduled', date: '2026-10-10', time: '12:00' } });
+    const second = addDatedAppointmentsToSessionQueue(first.ids, clients, '2026-10-03', first.slots);
+    assert.deepEqual(second.ids, ['a', 'b', 'c']);
+    assert.deepEqual(second.slots.a, { date: '2026-10-02', time: '09:00' });
+});

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.39</title>
+    <title>SmartEMR v4.0.40</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -5057,6 +5057,11 @@
                 <button id="closeNextAppointmentsBtn" class="action-btn" type="button" aria-label="Close next appointments">×</button>
             </div>
             <div id="nextAppointmentsListView">
+                <div class="next-appointment-actions" style="margin-top: 12px;">
+                    <button id="addTodaysAppointmentsBtn" class="btn" type="button">Add today's appointments</button>
+                    <button id="addTomorrowsAppointmentsBtn" class="btn" type="button">Add tomorrow's appointments</button>
+                </div>
+                <p id="addDatedAppointmentsStatus" class="next-appointment-status" role="status" aria-live="polite"></p>
                 <div class="next-appointment-toolbar" id="nextAppointmentFilters" aria-label="Filter appointments">
                     <button type="button" class="btn" data-next-filter="upcoming" aria-pressed="true">Upcoming</button>
                     <button type="button" class="btn" data-next-filter="pending" aria-pressed="false">Pending</button>
@@ -5479,7 +5484,8 @@
         import {
             normalizeNextAppointment, isNextAppointmentComplete, formatNextAppointmentSummary,
             formatNextAppointmentPlan, updateDocumentedNextAppointmentPlan, getLatestNextAppointmentSource,
-            getClientNextAppointment, getNextAppointmentBucket, getNextAppointmentBankDisplay
+            getClientNextAppointment, getNextAppointmentBucket, getNextAppointmentBankDisplay,
+            getLocalAppointmentDate, addDatedAppointmentsToSessionQueue
         } from './src/next-appointment.js';
         import { SOAP_CHART_TEXT_RULE, cleanSoapGeneratedText, cleanSoapCoreResponse } from './src/soap-generated-text.js';
         import {
@@ -7287,6 +7293,7 @@
             const removeClientFromTodaySessions = (clientId) => {
                 if (!Array.isArray(data.todaySessionClientIds)) return;
                 data.todaySessionClientIds = data.todaySessionClientIds.filter(id => id !== clientId);
+                if (data.todaySessionAppointmentSlots) delete data.todaySessionAppointmentSlots[clientId];
             };
 
             const getTodaySessionClients = () => {
@@ -19004,7 +19011,28 @@ This error cannot be fixed within this application's code; it requires a configu
                 nextAppointmentsListView.classList.remove('hidden');
                 renderNextAppointmentsList();
             };
+            const addScheduledAppointmentsToToday = (dayOffset) => {
+                const targetDate = getLocalAppointmentDate(dayOffset);
+                const result = addDatedAppointmentsToSessionQueue(
+                    data.todaySessionClientIds, data.clients, targetDate, data.todaySessionAppointmentSlots
+                );
+                if (result.changed) {
+                    data.todaySessionClientIds = result.ids;
+                    data.todaySessionAppointmentSlots = result.slots;
+                    markDirty();
+                    renderClients();
+                }
+                const day = dayOffset === 0 ? "today" : "tomorrow";
+                const status = document.getElementById('addDatedAppointmentsStatus');
+                status.textContent = result.addedCount || result.alreadyQueuedCount
+                    ? `Added ${result.addedCount} to Today's Sessions for ${day}.`
+                        + (result.alreadyQueuedCount ? ` ${result.alreadyQueuedCount} already in the queue.` : '')
+                    : `No scheduled appointments found for ${day}.`;
+            };
+            document.getElementById('addTodaysAppointmentsBtn').addEventListener('click', () => addScheduledAppointmentsToToday(0));
+            document.getElementById('addTomorrowsAppointmentsBtn').addEventListener('click', () => addScheduledAppointmentsToToday(1));
             document.getElementById('openNextAppointmentsBtn').addEventListener('click', () => {
+                document.getElementById('addDatedAppointmentsStatus').textContent = '';
                 nextAppointmentFilter = 'upcoming';
                 showNextAppointmentsList();
                 nextAppointmentsModal.classList.remove('hidden');
@@ -19143,6 +19171,7 @@ This error cannot be fixed within this application's code; it requires a configu
             clearTodaySessionsBtn.addEventListener('click', () => {
                 if ((data.todaySessionClientIds || []).length === 0) return;
                 data.todaySessionClientIds = [];
+                data.todaySessionAppointmentSlots = {};
                 markDirty();
                 renderClients();
             });
