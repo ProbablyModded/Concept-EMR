@@ -72,7 +72,7 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseName: 'SmartEMR ${{ inputs.release_tag || github.ref_name }}'
           releaseBody: |
-            SmartEMR ${{ inputs.release_tag || github.ref_name }} shows only the next appointment date in both client banks, with the time on hover.
+            SmartEMR ${{ inputs.release_tag || github.ref_name }} adds buttons to queue today's or tomorrow's scheduled appointments in time order.
           releaseDraft: true
           prerelease: false
 
