@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#667eea">
-    <title>SmartEMR v4.0.38</title>
+    <title>SmartEMR v4.0.39</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -5479,7 +5479,7 @@
         import {
             normalizeNextAppointment, isNextAppointmentComplete, formatNextAppointmentSummary,
             formatNextAppointmentPlan, updateDocumentedNextAppointmentPlan, getLatestNextAppointmentSource,
-            getClientNextAppointment, getNextAppointmentBucket
+            getClientNextAppointment, getNextAppointmentBucket, getNextAppointmentBankDisplay
         } from './src/next-appointment.js';
         import { SOAP_CHART_TEXT_RULE, cleanSoapGeneratedText, cleanSoapCoreResponse } from './src/soap-generated-text.js';
         import {
@@ -11856,14 +11856,20 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
             const renderClients = () => {
                 normalizeClientData();
 
-                const renderClientCard = (client, listType, todayIndex = null) => `
+                const renderClientCard = (client, listType, todayIndex = null) => {
+                    const next = getClientNextAppointment(client);
+                    const display = getNextAppointmentBankDisplay(next);
+                    return `
                     <div class="client-item ${client.id === selectedClientId ? 'active' : ''}" data-client-id="${client.id}" data-list-type="${listType}">
                         <div class="client-item-main">
                             <div class="client-item-leading">
                                 ${listType === 'today' ? `<span class="today-session-rank">${todayIndex + 1}</span>` : ''}
                                 <div class="client-name-stack">
                                     <span class="client-name-label">${escapeGoalDraftHtml(client.name || 'Untitled Client')}</span>
-                                    <span class="client-next-appointment ${getNextAppointmentBucket(getClientNextAppointment(client)) === 'past-due' ? 'is-past-due' : ''}">Next: ${escapeGoalDraftHtml(formatNextAppointmentSummary(getClientNextAppointment(client)))}</span>
+                                    ${display ? `<time class="client-next-appointment ${getNextAppointmentBucket(next) === 'past-due' ? 'is-past-due' : ''}"
+                                        datetime="${escapeGoalDraftHtml(display.dateTime)}"
+                                        title="Next: ${escapeGoalDraftHtml(display.tooltip)}"
+                                        aria-label="Next: ${escapeGoalDraftHtml(display.tooltip)}">Next: ${escapeGoalDraftHtml(display.date)}</time>` : ''}
                                 </div>
                             </div>
                         </div>
@@ -11873,6 +11879,7 @@ ${explicitInterventionSignals.length > 0 ? `- **Explicit Intervention Signals fr
                         <button class="today-session-btn" type="button" title="${listType === 'today' ? 'Move back to Main Bank' : "Move to bottom of Today's Sessions"}" aria-label="${listType === 'today' ? 'Move back to Main Bank' : "Move to bottom of Today's Sessions"}">${listType === 'today' ? 'M' : 'T'}</button>
                     </div>
                 `;
+                };
 
                 const todayClients = getTodaySessionClients();
                 const mainBankClients = getSortedMainBankClients(getMainBankClients());
