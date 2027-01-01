@@ -63,3 +63,20 @@ test('corrects only the generated follow-up line in an existing plan', async () 
     assert.equal(updateDocumentedNextAppointmentPlan(plan, previous, { status: 'scheduled' }).plan, plan);
     assert.equal(updateDocumentedNextAppointmentPlan('• Manually revised plan.', previous, next).plan, '• Manually revised plan.');
 });
+
+test('client banks show only the date and reserve the time for the tooltip', async () => {
+    const { getNextAppointmentBankDisplay } = await import('../src/next-appointment.js');
+    assert.deepEqual(getNextAppointmentBankDisplay({ status: 'scheduled', date: '2026-10-23', time: '14:05' }), {
+        date: 'Oct 23, 2026',
+        dateTime: '2026-10-23T14:05',
+        tooltip: 'Oct 23, 2026 at 2:05 PM'
+    });
+    assert.deepEqual(getNextAppointmentBankDisplay({ status: 'scheduled', date: '2026-10-23' }), {
+        date: 'Oct 23, 2026',
+        dateTime: '2026-10-23',
+        tooltip: 'Oct 23, 2026'
+    });
+    assert.equal(getNextAppointmentBankDisplay({ status: 'pending' }), null);
+    assert.equal(getNextAppointmentBankDisplay({ status: 'scheduled', date: '2026-02-30' }), null);
+    assert.equal(getNextAppointmentBankDisplay({ status: 'none', reason: 'Care transferred.' }), null);
+});

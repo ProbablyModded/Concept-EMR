@@ -46,6 +46,16 @@ export function formatNextAppointmentSummary(value) {
     return next.status === 'pending' ? 'Pending scheduling' : 'No follow-up planned';
 }
 
+export function getNextAppointmentBankDisplay(value) {
+    const next = normalizeNextAppointment(value);
+    if (next.status !== 'scheduled' || !isNextAppointmentComplete(next)) return null;
+    return {
+        date: formatNextAppointmentDate(next.date),
+        dateTime: next.time ? `${next.date}T${next.time}` : next.date,
+        tooltip: formatNextAppointmentDate(next.date, next.time)
+    };
+}
+
 export function formatNextAppointmentPlan(value) {
     const next = normalizeNextAppointment(value);
     if (!isNextAppointmentComplete(next)) return '';
